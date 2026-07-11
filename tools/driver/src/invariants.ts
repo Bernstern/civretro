@@ -4,11 +4,27 @@
 // can be covered by in-memory fixtures in invariants.test.ts, the same way
 // doctor.ts's checkNodeVersion/summarize are pure and separately testable.
 //
-// Recorder data model (authority: mod/civretro/ui/recorder.js header):
-//   civretro:session           — session metadata (id, runId, startTurn, age, ts, localPlayerId, isMP)
-//   civretro:index             — { sessionId, turns[], totalTurns, latest, lastTs, lastAge, runId, ages[] }
-//   civretro:{sessionId}:t:{N} — full JSON snapshot for global turn N (N starts at 1)
-//   civretro:map:{age}         — per-age terrain snapshot
+// Recorder data model (authority: mod/civretro/ui/recorder.js header, and the
+// schema-v2 contract in the driver's task history for the recorder rewrite):
+//   civretro:session              — legacy single-key session metadata (id, runId,
+//                                    startTurn, age, ts, localPlayerId, isMP) —
+//                                    still written; describes only the most
+//                                    recently-active session.
+//   civretro:{sessionId}:meta     — schema-v2 per-session metadata, written once
+//                                    at session creation: { v, recorder, id, runId,
+//                                    createdTs, age, startGameTurn, localPlayerId,
+//                                    isMP, observed }. `observed` is the raw
+//                                    civretro:index seen at this session's boot
+//                                    (or null) — the primary stitching signal.
+//   civretro:index                — { sessionId, turns[], totalTurns, latest,
+//                                    lastTs, lastAge, runId, ages[] } (+ v: 2)
+//   civretro:errors                — { v: 2, entries: [{ts, sid, where, msg}] }
+//                                    ring buffer (max 25) of in-game recorder
+//                                    failures.
+//   civretro:{sessionId}:t:{N}    — full JSON snapshot for global turn N (N starts at 1)
+//   civretro:{sessionId}:map:{age} — namespaced per-age terrain snapshot (v2).
+//   civretro:map:{age}            — legacy, non-namespaced terrain snapshot; may
+//                                    still exist from old recordings.
 // Driver manifests: {MANIFEST_DIR}/{runId}.json = { runId, totalTurns, sessions: [{sessionId, globalStart, globalEnd}] }
 //
 // civretro:index and civretro:session are single, non-namespaced keys: they
@@ -16,8 +32,14 @@
 // (from earlier games, or age transitions in some recorder versions) are
 // still discoverable via their own :t:N keys, but have no index/session
 // record of their own — that's a normal, not a corrupt, state.
+//
+// The v2 fields on ValidationInput (sessionMetasV2, namespacedMapKeys, errors)
+// are optional so every pre-existing fixture in invariants.test.ts (built
+// before schema v2 existed) keeps compiling and passing unchanged; missing
+// v2 data is treated as "not present" rather than a type error.
 
 import type { Check } from "./doctor.js";
+import type { StitchResult } from "./stitch.js";
 
 // ---------------------------------------------------------------------------
 // Input model
@@ -43,13 +65,31 @@ export interface ManifestFile {
   result: ParseResult;
 }
 
+// One civretro:{sessionId}:meta key found in the DB.
+export interface SessionMetaV2Entry {
+  sessionId: string;
+  result: ParseResult;
+}
+
+// One civretro:{sessionId}:map:{age} key found in the DB.
+export interface NamespacedMapKey {
+  sessionId: string;
+  age: string; // raw age token from the key, for reporting
+  key: string; // full key name, for reporting
+}
+
 export interface ValidationInput {
   index: ParseResult; // civretro:index
-  sessionMeta: ParseResult; // civretro:session
+  sessionMeta: ParseResult; // civretro:session (legacy, single-key)
   sessions: DiscoveredSession[]; // every sessionId with at least one :t:N key in the DB
-  mapKeys: string[]; // civretro:map:{age} keys found, raw key names
+  mapKeys: string[]; // LEGACY civretro:map:{age} keys found, raw key names
   manifests: ManifestFile[]; // {MANIFEST_DIR}/*.json
   hasAnyCivretroKeys: boolean; // false ⇒ nothing recorded — a valid, wiped state
+
+  // Schema v2 additions — optional so pre-v2 fixtures keep compiling.
+  sessionMetasV2?: SessionMetaV2Entry[]; // civretro:{sessionId}:meta keys found
+  namespacedMapKeys?: NamespacedMapKey[]; // civretro:{sessionId}:map:{age} keys found
+  errors?: ParseResult; // civretro:errors
 }
 
 export interface CheckInvariantsOptions {
@@ -282,17 +322,129 @@ function checkSessionTurns(session: DiscoveredSession, indexInfo: IndexInfo): Ch
 // Map snapshots (cross-cutting — not namespaced by session)
 // ---------------------------------------------------------------------------
 
-function checkMapKeys(mapKeys: string[], anyTurnsExist: boolean): Check {
+function checkMapKeys(mapKeys: string[], namespacedCount: number, anyTurnsExist: boolean): Check {
   if (!anyTurnsExist) return { name: "map snapshot", status: "skip", detail: "no turns recorded" };
-  if (mapKeys.length === 0) {
+  if (mapKeys.length > 0) {
     return {
       name: "map snapshot",
       status: "warn",
-      detail: "no civretro:map:* key found",
-      hint: "Recorder versions vary in whether/when they write a map snapshot — confirm this is expected.",
+      detail: `${mapKeys.length} legacy civretro:map:* key(s) found: ${mapKeys.join(", ")}`,
+      hint: "Legacy (non-namespaced) map keys are recognized but come from an old recorder version — confirm this is expected.",
     };
   }
-  return { name: "map snapshot", status: "ok", detail: `${mapKeys.length} age snapshot(s): ${mapKeys.join(", ")}` };
+  if (namespacedCount > 0) {
+    return { name: "map snapshot", status: "ok", detail: `${namespacedCount} namespaced age snapshot(s)` };
+  }
+  return {
+    name: "map snapshot",
+    status: "warn",
+    detail: "no civretro:map:* or civretro:{sessionId}:map:* key found",
+    hint: "Recorder versions vary in whether/when they write a map snapshot — confirm this is expected.",
+  };
+}
+
+// Namespaced (v2) map keys should always name a session that has turn keys of
+// its own — a namespaced map key for an unknown/turn-less session is leaked
+// or orphaned data.
+function checkMapNamespaceLeakage(namespacedMapKeys: NamespacedMapKey[], sessions: DiscoveredSession[]): Check {
+  if (namespacedMapKeys.length === 0) {
+    return { name: "map namespace leakage", status: "skip", detail: "no namespaced map keys found" };
+  }
+  const sessionsWithTurns = new Set(sessions.filter((s) => s.turns.length > 0).map((s) => s.sessionId));
+  const orphaned = namespacedMapKeys.filter((m) => !sessionsWithTurns.has(m.sessionId));
+  if (orphaned.length > 0) {
+    return {
+      name: "map namespace leakage",
+      status: "fail",
+      detail: `${orphaned.length} map key(s) reference a session with no turn keys: ${orphaned.map((m) => m.key).join(", ")}`,
+    };
+  }
+  return {
+    name: "map namespace leakage",
+    status: "ok",
+    detail: `${namespacedMapKeys.length} namespaced map key(s), all belong to a recorded session`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Per-session schema-v2 meta (civretro:{sessionId}:meta)
+// ---------------------------------------------------------------------------
+
+function checkSessionMetaV2(sessionId: string, entries: SessionMetaV2Entry[], v2World: boolean): Check {
+  const name = `session meta v2 — ${sessionId}`;
+  const entry = entries.find((e) => e.sessionId === sessionId);
+
+  if (entry === undefined) {
+    return v2World
+      ? { name, status: "fail", detail: "no civretro:{sessionId}:meta key found for a v2 recording" }
+      : { name, status: "warn", detail: "no v2 meta — legacy recording (older recorder version)" };
+  }
+
+  const result = entry.result;
+  if (result.kind === "missing") return { name, status: "fail", detail: "meta key listed but value missing" };
+  if (result.kind === "invalid") return { name, status: "fail", detail: "meta present but not valid JSON" };
+  if (!isRecord(result.value)) return { name, status: "fail", detail: "meta not a JSON object" };
+
+  const value = result.value;
+  const problems: string[] = [];
+
+  const v = value["v"];
+  if (v !== 2) problems.push(`v missing/not 2 (got ${JSON.stringify(v)})`);
+
+  const recorder = asStringField(value, "recorder");
+  if (recorder === null || recorder.length === 0) problems.push("recorder missing/not a non-empty string");
+
+  const id = asStringField(value, "id");
+  if (id === null) problems.push("id missing/not a string");
+
+  const runIdRaw = value["runId"];
+  if (typeof runIdRaw !== "string" && runIdRaw !== null) problems.push("runId not a string or null");
+
+  if (asNumberField(value, "createdTs") === null) problems.push("createdTs missing/not a number");
+  if (asNumberField(value, "age") === null) problems.push("age missing/not a number");
+  if (asNumberField(value, "startGameTurn") === null) problems.push("startGameTurn missing/not a number");
+  if (asNumberField(value, "localPlayerId") === null) problems.push("localPlayerId missing/not a number");
+  if (typeof value["isMP"] !== "boolean") problems.push("isMP missing/not a boolean");
+
+  const observedRaw = value["observed"];
+  if (observedRaw !== null && !isRecord(observedRaw)) problems.push("observed not an object or null");
+
+  if (problems.length > 0) {
+    return { name, status: "fail", detail: problems.join("; ") };
+  }
+  return { name, status: "ok", detail: `v2, recorder=${recorder ?? "?"}, id=${id ?? "?"}` };
+}
+
+// ---------------------------------------------------------------------------
+// Error channel (civretro:errors)
+// ---------------------------------------------------------------------------
+
+function checkErrorsChannel(errors: ParseResult): Check {
+  const name = "civretro:errors";
+  if (errors.kind === "missing") {
+    return { name, status: "ok", detail: "no error channel (legacy recording, or none written yet)" };
+  }
+  if (errors.kind === "invalid") {
+    return { name, status: "fail", detail: "present but not valid JSON" };
+  }
+  if (!isRecord(errors.value)) {
+    return { name, status: "fail", detail: "not a JSON object" };
+  }
+
+  const entriesRaw = errors.value["entries"];
+  if (!Array.isArray(entriesRaw)) {
+    return { name, status: "fail", detail: "entries missing/not an array" };
+  }
+  if (entriesRaw.length === 0) {
+    return { name, status: "ok", detail: "no errors recorded" };
+  }
+
+  const shown = entriesRaw
+    .slice(0, 5)
+    .map((e) => JSON.stringify(e))
+    .join("; ");
+  const more = entriesRaw.length > 5 ? `, … (+${entriesRaw.length - 5} more)` : "";
+  return { name, status: "fail", detail: `${entriesRaw.length} recorder error(s): ${shown}${more}` };
 }
 
 // ---------------------------------------------------------------------------
@@ -384,13 +536,37 @@ function checkManifest(m: ManifestFile, discovered: DiscoveredSession[]): Check[
     });
   }
 
-  const discoveredIds = new Set(discovered.map((d) => d.sessionId));
   for (const e of entries) {
-    if (!discoveredIds.has(e.sessionId)) {
+    const discoveredSession = discovered.find((d) => d.sessionId === e.sessionId);
+    if (discoveredSession === undefined) {
       out.push({
         name: `${name}: session ${e.sessionId}`,
         status: "warn",
         detail: "referenced session has no turn keys in the DB (data may have been wiped)",
+      });
+      continue;
+    }
+
+    // Known driver-exit overshoot: the driver's manifest write can race the
+    // recorder's own last flush, so the DB can legitimately hold turns past
+    // what the manifest thinks the session ended at. Not a failure — a
+    // heads-up that the manifest undercounts this session's real turns.
+    //
+    // Turn keys (civretro:{sessionId}:t:{N}) are LOCAL to each session — the
+    // recorder resets its own counter to 1 for every new session (see
+    // drive.ts's pollUntilDone: "each age creates a new recorder session and
+    // resets idx.latest back to 1"). A manifest's globalStart/globalEnd for a
+    // session entry is on a DIFFERENT, cumulative-across-the-run scale, so the
+    // two are only directly comparable for a run's first session (globalStart
+    // === 1). Compare against the session's CLAIMED WIDTH instead.
+    const ns = discoveredSession.turns.map((t) => t.n);
+    const maxN = ns.length > 0 ? Math.max(...ns) : 0;
+    const claimedWidth = e.globalEnd - e.globalStart + 1;
+    if (maxN > claimedWidth) {
+      out.push({
+        name: `${name}: session ${e.sessionId}`,
+        status: "warn",
+        detail: `recorded turn ${maxN} extends past the manifest's claimed width ${claimedWidth} (${e.globalStart}-${e.globalEnd}) (known driver-exit overshoot)`,
       });
     }
   }
@@ -401,6 +577,19 @@ function checkManifest(m: ManifestFile, discovered: DiscoveredSession[]): Check[
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
+
+// Whether this DB shows any sign of schema-v2 recording at all (a per-session
+// meta key, an error channel, or civretro:index carrying v: 2). When true, a
+// session missing its own v2 meta is a bug (fail); when false, the whole DB
+// looks like a pre-v2 recording and missing meta is expected (warn).
+function isV2World(input: ValidationInput): boolean {
+  const metasV2 = input.sessionMetasV2 ?? [];
+  if (metasV2.length > 0) return true;
+  const errors = input.errors ?? { kind: "missing" };
+  if (errors.kind !== "missing") return true;
+  if (input.index.kind === "ok" && isRecord(input.index.value) && input.index.value["v"] === 2) return true;
+  return false;
+}
 
 export function checkInvariants(input: ValidationInput, opts: CheckInvariantsOptions = {}): Check[] {
   const checks: Check[] = [];
@@ -417,6 +606,9 @@ export function checkInvariants(input: ValidationInput, opts: CheckInvariantsOpt
 
     const metaInfo = parseSessionMetaFields(input.sessionMeta);
     checks.push(metaInfo.check);
+
+    const metasV2 = input.sessionMetasV2 ?? [];
+    const v2World = isV2World(input);
 
     const targetSessions = opts.onlySessionId
       ? input.sessions.filter((s) => s.sessionId === opts.onlySessionId)
@@ -439,10 +631,14 @@ export function checkInvariants(input: ValidationInput, opts: CheckInvariantsOpt
           detail: `civretro:session currently describes session ${metaInfo.id}, not this one (normal — it only tracks the most recent session)`,
         });
       }
+      checks.push(checkSessionMetaV2(session.sessionId, metasV2, v2World));
     }
 
     const anyTurnsExist = input.sessions.some((s) => s.turns.length > 0);
-    checks.push(checkMapKeys(input.mapKeys, anyTurnsExist));
+    const namespacedMapKeys = input.namespacedMapKeys ?? [];
+    checks.push(checkMapKeys(input.mapKeys, namespacedMapKeys.length, anyTurnsExist));
+    checks.push(checkMapNamespaceLeakage(namespacedMapKeys, input.sessions));
+    checks.push(checkErrorsChannel(input.errors ?? { kind: "missing" }));
   }
 
   // Manifests are file-based, independent of DB wipe state, so they're always
@@ -451,11 +647,50 @@ export function checkInvariants(input: ValidationInput, opts: CheckInvariantsOpt
     checks.push(...checkManifest(m, input.sessions));
   }
 
-  // TODO(future): the recorder does not yet write an error channel. Once it
-  // does (proposed key: civretro:errors — an array of {turn, message} entries
-  // for in-game recorder failures, e.g. the "CIVRETRO:updateIndex:ERR:" class
-  // of Automation.log lines), add a check here that surfaces any entries
-  // found, similar to the unparseable-snapshot check above.
-
   return checks;
+}
+
+// ---------------------------------------------------------------------------
+// Stitching summary — turns a stitch.ts StitchResult into doctor-style Checks.
+// Kept separate from checkInvariants because its input (StitchResult) is a
+// different shape from ValidationInput; validate.ts computes the stitch
+// itself (it needs sqlite-derived per-session facts stitch.ts doesn't read)
+// and passes the result in here for reporting.
+// ---------------------------------------------------------------------------
+
+export function checkStitching(result: StitchResult): Check[] {
+  const out: Check[] = [];
+  if (result.games.length === 0) {
+    out.push({ name: "stitching", status: "skip", detail: "no sessions to stitch" });
+    return out;
+  }
+
+  const gameWarningSet = new Set(result.games.flatMap((g) => g.warnings));
+
+  result.games.forEach((g, i) => {
+    const parts = g.sessions.map((s) => (s.edge === "root" ? s.sessionId : `${s.sessionId} (${s.edge})`));
+    out.push({
+      name: `game ${i + 1}`,
+      status: g.warnings.length > 0 ? "warn" : "ok",
+      detail: `${g.sessions.length} session(s): ${parts.join(" -> ")}`,
+      hint: g.warnings.length > 0 ? g.warnings.join("; ") : undefined,
+    });
+  });
+
+  if (result.orphans.length > 0) {
+    out.push({
+      name: "stitching orphans",
+      status: "warn",
+      detail: `${result.orphans.length} orphaned session(s): ${result.orphans.join(", ")}`,
+    });
+  }
+
+  // Warnings not already surfaced as a specific game's hint (e.g. a tie-break
+  // orphan warning, which by definition isn't owned by any game).
+  const unattached = result.warnings.filter((w) => !gameWarningSet.has(w));
+  for (const w of unattached) {
+    out.push({ name: "stitching", status: "warn", detail: w });
+  }
+
+  return out;
 }
