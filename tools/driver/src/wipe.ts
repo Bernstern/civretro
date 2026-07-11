@@ -3,15 +3,10 @@
 // Usage: npx tsx src/wipe.ts [--force]
 
 import Database from "better-sqlite3";
-import { existsSync, readdirSync, rmSync } from "fs";
+import { existsSync, readdirSync, rmSync, statSync } from "fs";
 import { join } from "path";
 import { CDP } from "./cdp.js";
-
-const DB_PATH =
-  "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII/LocalStorage.sqlite";
-const MANIFEST_DIR =
-  "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII/ModUserData/civretro";
-const ORIGIN = "fs://game";
+import { DB_PATH, MANIFEST_DIR, ORIGIN } from "./paths.js";
 
 async function gameIsRunning(): Promise<boolean> {
   const cdp = new CDP();
@@ -60,6 +55,15 @@ async function main() {
       deleteAll();
       keysDeleted = rows.length;
       console.log(`Deleted ${keysDeleted} civretro keys from LocalStorage.sqlite.`);
+
+      // DELETE only frees pages internally; VACUUM shrinks the file on disk.
+      // VACUUM cannot run inside a transaction, so it must follow deleteAll().
+      const beforeMb = statSync(DB_PATH).size / 1024 / 1024;
+      db.exec("VACUUM");
+      const afterMb = statSync(DB_PATH).size / 1024 / 1024;
+      console.log(
+        `Reclaimed space (VACUUM): ${beforeMb.toFixed(1)} MB -> ${afterMb.toFixed(1)} MB`,
+      );
     }
   } finally {
     db.close();
