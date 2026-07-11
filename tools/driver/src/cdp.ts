@@ -9,11 +9,33 @@ export class CDP {
   private id = 0;
   private pending = new Map<number, Pending>();
 
-  async connect(): Promise<void> {
+  // A missing endpoint usually refuses fast (ECONNREFUSED), but when the game
+  // is closed the WSL host gateway can silently drop the SYN — without a
+  // timeout the connect would hang on the OS TCP timeout. Bound it so callers
+  // (doctor, wipe, drive's retry loop) fail fast and treat it as "not running".
+  async connect(timeoutMs = 10_000): Promise<void> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(CDP_URI);
-      ws.on("open", () => { this.ws = ws; resolve(); });
-      ws.on("error", reject);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        ws.terminate();
+        reject(new Error(`CDP connect timeout (${timeoutMs}ms)`));
+      }, timeoutMs);
+      ws.on("open", () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.ws = ws;
+        resolve();
+      });
+      ws.on("error", (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      });
       ws.on("message", (raw) => {
         const msg = JSON.parse(raw.toString()) as {
           id?: number;

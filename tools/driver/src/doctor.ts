@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, accessSync, constants as fsc } f
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { CDP } from "./cdp.js";
-import { dbFileInfo, integrityCheck, civretroKeyStats } from "./sqlite.js";
+import { dbFileInfo, integrityCheck, civretroKeyStats, readLSJson } from "./sqlite.js";
 import { MANIFEST_DIR, MODS_DIR, CIVRETRO_MODS } from "./paths.js";
 
 // ---------------------------------------------------------------------------
@@ -199,67 +199,106 @@ function checkModsDeployed(): Check[] {
 const SHELL_GLOBALS = ["Configuration", "Network", "UI"];
 const INGAME_GLOBALS = ["Game", "GameContext", "Autoplay", "Notifications"];
 
+// Short connect budget: "not running" is a normal state we want to report
+// quickly, never hang on.
+const CDP_CONNECT_MS = 3000;
+
+async function tryEval<T>(cdp: CDP, js: string, fallback: T, timeoutMs = 5000): Promise<T> {
+  try {
+    return await cdp.eval<T>(js, timeoutMs);
+  } catch {
+    return fallback;
+  }
+}
+
+// Best-effort "is this game being recorded?" from the flushed sqlite index.
+// The recorder writes civretro:index every turn; sqlite lags a few seconds
+// behind the live game context, so the freshness window is generous.
+function checkRecording(): Check {
+  const idx = readLSJson<{ sessionId?: string; latest?: number; lastTs?: number }>("civretro:index");
+  if (!idx || !idx.sessionId) {
+    return {
+      name: "recording",
+      status: "warn",
+      detail: "no recorder index — recorder not writing (yet?)",
+      hint: "Confirm the CivRetro Recorder mod is enabled; the first turn may not have flushed.",
+    };
+  }
+  const ageMs = idx.lastTs ? Date.now() - idx.lastTs : Infinity;
+  const where = `session=${idx.sessionId} turn=${idx.latest ?? "?"}`;
+  if (ageMs < 60_000) {
+    return { name: "recording", status: "ok", detail: `active — ${where} (last write ${Math.round(ageMs / 1000)}s ago)` };
+  }
+  return {
+    name: "recording",
+    status: "warn",
+    detail: `index stale — ${where}` + (Number.isFinite(ageMs) ? ` (last write ${Math.round(ageMs / 1000)}s ago)` : ""),
+    hint: "Recorder may have stopped, or sqlite hasn't flushed the latest turns yet.",
+  };
+}
+
+// Reports the true state of the game: not running / at main menu / mid-game,
+// plus context-appropriate globals and (mid-game) recording status. Every CDP
+// call is time-bounded so this returns promptly in every state.
 async function checkLiveGame(): Promise<Check[]> {
   const out: Check[] = [];
   const cdp = new CDP();
   try {
-    await cdp.connect();
+    await cdp.connect(CDP_CONNECT_MS);
   } catch {
-    out.push({
-      name: "CDP endpoint",
-      status: "fail",
-      detail: "unreachable — Civ 7 not running, or missing -dev flag",
-      hint: "Launch Civ 7 with -dev (Steam → Properties → Launch Options → -dev).",
-    });
-    out.push({ name: "at main menu", status: "skip", detail: "no CDP connection" });
-    out.push({ name: "game globals", status: "skip", detail: "no CDP connection" });
+    // Not running is a valid, successfully-determined state — not a failure.
+    out.push({ name: "Civ 7", status: "ok", detail: "not running (CDP unreachable)" });
+    out.push({ name: "game state", status: "skip", detail: "game not running" });
+    out.push({ name: "runtime globals", status: "skip", detail: "game not running" });
+    out.push({ name: "recording", status: "skip", detail: "game not running" });
     return out;
   }
 
-  out.push({ name: "CDP endpoint", status: "ok", detail: "reachable" });
+  out.push({ name: "Civ 7", status: "ok", detail: "running (CDP reachable)" });
 
-  let inShell: boolean | null = null;
-  try {
-    inShell = await cdp.eval<boolean>("UI.isInShell()");
-    if (inShell) {
-      out.push({ name: "at main menu", status: "ok", detail: "in shell — ready to launch" });
-    } else {
-      out.push({
-        name: "at main menu",
-        status: "warn",
-        detail: "a game is in progress",
-        hint: "Exit to the main menu (`npm run exit`) before a fresh drive.",
-      });
-    }
-  } catch (e) {
-    out.push({ name: "at main menu", status: "warn", detail: `UI.isInShell() failed: ${(e as Error).message}` });
+  const inShell = await tryEval<boolean | null>(cdp, "UI.isInShell()", null);
+  let midGame = false;
+  if (inShell === true) {
+    out.push({ name: "game state", status: "ok", detail: "at main menu — ready to launch" });
+  } else if (inShell === false) {
+    midGame = true;
+    const info = await tryEval<{ turn: number | null; age: number | null }>(
+      cdp,
+      `(function(){ try { return { turn: (typeof Game!=='undefined')?Game.turn:null, age:(typeof Game!=='undefined')?Game.age:null }; } catch(e){ return {turn:null,age:null}; } })()`,
+      { turn: null, age: null }
+    );
+    const turn = info.turn ?? "?";
+    out.push({ name: "game state", status: "ok", detail: `in game — turn ${turn}` });
+  } else {
+    out.push({ name: "game state", status: "warn", detail: "could not determine (UI.isInShell failed)" });
   }
 
-  // Only require the globals appropriate to the current context. In the shell
-  // that's the launch prerequisites; in-game we additionally expect the
-  // driving globals (Autoplay etc.).
-  const need = inShell === false ? [...SHELL_GLOBALS, ...INGAME_GLOBALS] : SHELL_GLOBALS;
-  const label = inShell === false ? "in-game globals" : "launch globals";
-  try {
-    const missing = await cdp.eval<string[]>(`
-      (function() {
-        var need = ${JSON.stringify(need)};
-        return need.filter(function(n) { return typeof window[n] === "undefined"; });
-      })()
-    `);
-    if (missing.length === 0) {
-      out.push({ name: label, status: "ok", detail: `${need.join(", ")} present` });
-    } else {
-      out.push({
-        name: label,
-        status: "fail",
-        detail: `missing: ${missing.join(", ")}`,
-        hint: "Game context not fully loaded, or a mod failed to initialize.",
-      });
-    }
-  } catch (e) {
-    out.push({ name: label, status: "warn", detail: `probe failed: ${(e as Error).message}` });
+  // Only require the globals appropriate to the current context.
+  const need = midGame ? [...SHELL_GLOBALS, ...INGAME_GLOBALS] : SHELL_GLOBALS;
+  const label = midGame ? "runtime globals (in-game)" : "runtime globals (shell)";
+  const missing = await tryEval<string[]>(
+    cdp,
+    `(function() {
+       var need = ${JSON.stringify(need)};
+       return need.filter(function(n) { return typeof window[n] === "undefined"; });
+     })()`,
+    ["<probe failed>"]
+  );
+  if (missing.length === 1 && missing[0] === "<probe failed>") {
+    out.push({ name: label, status: "warn", detail: "probe failed" });
+  } else if (missing.length === 0) {
+    out.push({ name: label, status: "ok", detail: `${need.join(", ")} present` });
+  } else {
+    out.push({
+      name: label,
+      status: "fail",
+      detail: `missing: ${missing.join(", ")}`,
+      hint: "Game context not fully loaded, or a mod failed to initialize.",
+    });
   }
+
+  // Recording only means something once a game is under way.
+  out.push(midGame ? checkRecording() : { name: "recording", status: "skip", detail: "no active game" });
 
   await cdp.close();
   return out;
@@ -296,9 +335,9 @@ async function main() {
     `\n${s.ok} ok, ${s.warned} warning(s), ${s.failed} failure(s)` +
       (s.skipped ? `, ${s.skipped} skipped` : "")
   );
-  if (s.exitCode === 0 && s.warned === 0) console.log("All clear — ready to drive.");
-  else if (s.exitCode === 0) console.log("Ready to drive (with warnings above).");
-  else console.log("Not ready — resolve the failures above before driving.");
+  if (s.exitCode > 0) console.log("Environment has failures — resolve them above.");
+  else if (s.warned > 0) console.log("Environment healthy; review warnings above.");
+  else console.log("All clear.");
 
   process.exit(s.exitCode);
 }
