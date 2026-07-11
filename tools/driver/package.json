@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "drive": "tsx src/drive.ts",
+    "doctor": "tsx src/doctor.ts",
     "exit": "tsx src/exit.ts",
     "wipe": "tsx src/wipe.ts",
     "test": "vitest run",
