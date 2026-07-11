@@ -38,6 +38,7 @@ function facts(overrides: Partial<SessionFacts> & { sessionId: string }): Sessio
     turnCount: 0,
     firstRecordedGameTurn: null,
     lastRecordedGameTurn: null,
+    lastSnapshotTs: null,
     ...overrides,
   };
 }
@@ -332,5 +333,155 @@ describe("stitchSessions — no meta (legacy recording)", () => {
     expect(result.games).toHaveLength(1);
     expect(result.games[0]?.sessions).toEqual([{ sessionId: "slegacy", edge: "root" }]);
     expect(result.games[0]?.warnings.some((w) => w.includes("legacy"))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Temporal fallback rules — observed is key-blind in practice (probe
+// 2026-07-11), so real chaining happens via T1/T2. See stitch.ts header.
+// ---------------------------------------------------------------------------
+
+describe("stitchSessions — T1 (age_transition, temporal)", () => {
+  it("chains a human 2-age game via lastSnapshotTs when observed is unusable", () => {
+    const sA = facts({
+      sessionId: "sA",
+      // observed: null — key-blind reads mean it never names a real session
+      meta: meta({ id: "sA", createdTs: 1_000_000, age: 1 }),
+      lastRecordedGameTurn: 40,
+      lastSnapshotTs: 2_000_000,
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({
+        id: "sB",
+        createdTs: 2_030_000, // 30s after sA's last snapshot — well inside 5 min
+        age: 2, // age changed
+        startGameTurn: 1,
+        observed: null,
+      }),
+    });
+
+    const result = stitchSessions({ sessions: [sA, sB] });
+
+    expect(result.games).toHaveLength(1);
+    expect(result.games[0]?.sessions).toEqual([
+      { sessionId: "sA", edge: "root" },
+      { sessionId: "sB", edge: "age_transition_temporal" },
+    ]);
+    expect(result.orphans).toEqual([]);
+  });
+
+  it("does not chain when the gap exceeds the 5-minute window", () => {
+    const sA = facts({
+      sessionId: "sA",
+      meta: meta({ id: "sA", createdTs: 1_000_000, age: 1 }),
+      lastSnapshotTs: 2_000_000,
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({
+        id: "sB",
+        createdTs: 2_000_000 + 300_001, // 1ms past the window
+        age: 2,
+        startGameTurn: 1,
+      }),
+    });
+
+    const result = stitchSessions({ sessions: [sA, sB] });
+
+    expect(result.games).toHaveLength(2);
+    expect(edgeFor(result, "sB")).toBe("root");
+  });
+
+  it("picks the latest-lastSnapshotTs parent deterministically and warns when candidates are within 10s", () => {
+    const sA1 = facts({
+      sessionId: "sA1",
+      meta: meta({ id: "sA1", createdTs: 1_000_000, age: 1 }),
+      lastSnapshotTs: 2_000_000,
+    });
+    const sA2 = facts({
+      sessionId: "sA2",
+      meta: meta({ id: "sA2", createdTs: 1_100_000, age: 1 }),
+      lastSnapshotTs: 2_004_000, // 4s later — the latest, but ambiguous
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({ id: "sB", createdTs: 2_030_000, age: 2, startGameTurn: 1 }),
+    });
+
+    const result = stitchSessions({ sessions: [sA1, sA2, sB] });
+
+    expect(edgeFor(result, "sB")).toBe("age_transition_temporal");
+    expect(findGame(result, "sB")).toBe(findGame(result, "sA2")); // latest wins
+    expect(result.warnings.some((w) => w.includes("within 10s"))).toBe(true);
+  });
+});
+
+describe("stitchSessions — T2 (load_resume, temporal)", () => {
+  it("chains a save loaded hours later (no recency bound)", () => {
+    const sA = facts({
+      sessionId: "sA",
+      meta: meta({ id: "sA", createdTs: 1_000_000, age: 5 }),
+      lastRecordedGameTurn: 20,
+      lastSnapshotTs: 2_000_000,
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({
+        id: "sB",
+        createdTs: 2_000_000 + 6 * 3_600_000, // 6 hours later
+        age: 5, // same age
+        startGameTurn: 15, // within sA's recorded range + 1
+        observed: null,
+      }),
+    });
+
+    const result = stitchSessions({ sessions: [sA, sB] });
+
+    expect(result.games).toHaveLength(1);
+    expect(edgeFor(result, "sB")).toBe("load_resume_temporal");
+  });
+
+  it("orphans on an exact lastSnapshotTs tie between two candidates, with a warning", () => {
+    const sA1 = facts({
+      sessionId: "sA1",
+      meta: meta({ id: "sA1", createdTs: 1_000_000, age: 5 }),
+      lastRecordedGameTurn: 20,
+      lastSnapshotTs: 2_000_000,
+    });
+    const sA2 = facts({
+      sessionId: "sA2",
+      meta: meta({ id: "sA2", createdTs: 1_100_000, age: 5 }),
+      lastRecordedGameTurn: 20,
+      lastSnapshotTs: 2_000_000, // EXACT tie with sA1
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({ id: "sB", createdTs: 3_000_000, age: 5, startGameTurn: 15 }),
+    });
+
+    const result = stitchSessions({ sessions: [sA1, sA2, sB] });
+
+    expect(result.orphans).toEqual(["sB"]);
+    expect(findGame(result, "sB")).toBeUndefined();
+    expect(result.warnings.some((w) => w.includes("tie exactly"))).toBe(true);
+  });
+
+  it("still treats a fresh same-age game at startGameTurn 1 as a new root (T2 requires >2)", () => {
+    const sA = facts({
+      sessionId: "sA",
+      meta: meta({ id: "sA", createdTs: 1_000_000, age: 5 }),
+      lastRecordedGameTurn: 20,
+      lastSnapshotTs: 2_000_000,
+    });
+    const sB = facts({
+      sessionId: "sB",
+      meta: meta({ id: "sB", createdTs: 2_030_000, age: 5, startGameTurn: 1 }),
+    });
+
+    const result = stitchSessions({ sessions: [sA, sB] });
+
+    expect(result.games).toHaveLength(2);
+    expect(edgeFor(result, "sB")).toBe("root");
   });
 });

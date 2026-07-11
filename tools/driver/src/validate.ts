@@ -118,15 +118,25 @@ function toSessionMetaV2(result: ParseResult): SessionMetaV2 | null {
 }
 
 // The recorder writes each turn snapshot's in-age turn number as `ageTurn`
-// (Game.turn at capture time) — see mod/civretro/ui/recorder.js's
-// buildSnapshot. There is no top-level `turn` field; don't look for one.
-function parseAgeTurn(raw: string): number | null {
+// (Game.turn at capture time) and its wall-clock capture time as `ts` — see
+// mod/civretro/ui/recorder.js's buildSnapshot. There is no top-level `turn`
+// field; don't look for one. `ts` from the highest-N snapshot becomes
+// SessionFacts.lastSnapshotTs, which drives the temporal stitch rules.
+interface SnapshotFacts {
+  ageTurn: number | null;
+  ts: number | null;
+}
+
+function parseSnapshotFacts(raw: string): SnapshotFacts {
   try {
     const parsed = JSON.parse(raw);
-    if (isRecord(parsed) && typeof parsed["ageTurn"] === "number") return parsed["ageTurn"];
-    return null;
+    if (!isRecord(parsed)) return { ageTurn: null, ts: null };
+    return {
+      ageTurn: typeof parsed["ageTurn"] === "number" ? parsed["ageTurn"] : null,
+      ts: typeof parsed["ts"] === "number" ? parsed["ts"] : null,
+    };
   } catch {
-    return null;
+    return { ageTurn: null, ts: null };
   }
 }
 
@@ -149,9 +159,9 @@ function buildAssembled(): Assembled {
   const namespacedMapKeys: NamespacedMapKey[] = [];
   const sessionMetasV2: SessionMetaV2Entry[] = [];
   const turnsBySession = new Map<string, TurnKey[]>();
-  // Per-session turn detail (n + parsed ageTurn), kept separately from
+  // Per-session turn detail (n + parsed ageTurn/ts), kept separately from
   // TurnKey so stitching facts don't reshape invariants.ts's own model.
-  const turnDetailsBySession = new Map<string, { n: number; ageTurn: number | null }[]>();
+  const turnDetailsBySession = new Map<string, ({ n: number } & SnapshotFacts)[]>();
 
   for (const row of rows) {
     if (row.key === "civretro:index") {
@@ -201,10 +211,10 @@ function buildAssembled(): Assembled {
       if (existing) existing.push({ n, ok });
       else turnsBySession.set(sessionId, [{ n, ok }]);
 
-      const ageTurn = ok ? parseAgeTurn(row.value) : null;
+      const snapFacts = ok ? parseSnapshotFacts(row.value) : { ageTurn: null, ts: null };
       const details = turnDetailsBySession.get(sessionId);
-      if (details) details.push({ n, ageTurn });
-      else turnDetailsBySession.set(sessionId, [{ n, ageTurn }]);
+      if (details) details.push({ n, ...snapFacts });
+      else turnDetailsBySession.set(sessionId, [{ n, ...snapFacts }]);
     }
   }
 
@@ -250,6 +260,7 @@ function buildAssembled(): Assembled {
       turnCount: s.turns.length,
       firstRecordedGameTurn: first ? first.ageTurn : null,
       lastRecordedGameTurn: lastDetail ? lastDetail.ageTurn : null,
+      lastSnapshotTs: lastDetail ? lastDetail.ts : null,
     };
   });
 

@@ -48,7 +48,45 @@
 //       observed.totalTurns + 1 when it is not.
 //
 //    A session whose observed names a P that doesn't exist in this dataset,
-//    or that matches neither (a) nor (b), falls through to rule 3.
+//    or that matches neither (a) nor (b), falls through to the temporal
+//    rules below.
+//
+//    IN-PRACTICE NOTE (probe-verified live, 2026-07-11, twice): Coherent
+//    Gameface's localStorage.getItem is KEY-BLIND — it returns the value of
+//    the alphabetically-first key present in the context's cache, for ANY
+//    requested key (a probe key civretro:aaa-probe was returned for every
+//    read; after its removal every read returned civretro:config again).
+//    Consequence: meta.observed can NEVER contain a real predecessor index —
+//    in driver games it deterministically contains the civretro:config
+//    object (config sorts first); in human games it is likely null or a
+//    stale config read. The observed rules above are kept for schema honesty
+//    (the observed.sessionId shape-check means they simply never fire on
+//    real data); the temporal rules below do the chaining they cannot.
+//
+// T. Temporal fallback rules — applied after same_run and the observed
+//    rules, before root, for each still-unattached session S (processed
+//    first-by-createdTs, same as rule 2). Both require a candidate parent P
+//    to carry v2 meta (for its age) and a known lastSnapshotTs (the `ts`
+//    field of P's highest-N snapshot), and a parent may acquire at most one
+//    child across ALL attachment rules (2 and T alike).
+//
+//    T1 (age_transition, temporal): candidate P = the session with the
+//       greatest lastSnapshotTs such that P.lastSnapshotTs < S.createdTs
+//       AND (S.createdTs - P.lastSnapshotTs) <= 300000 (5 min) AND
+//       P.age !== S.age AND S.startGameTurn <= 3 AND P has no attached
+//       child yet → attach S to P's game, edge "age_transition_temporal".
+//       Ambiguity: if another candidate's lastSnapshotTs is within 10s of
+//       the winner's, a warning is emitted (attachment still goes to the
+//       latest — deterministic).
+//
+//    T2 (load_resume, temporal): candidate set = sessions P with
+//       P.age === S.age AND S.startGameTurn > 2 AND
+//       S.startGameTurn <= P.lastRecordedGameTurn + 1 AND
+//       P.lastSnapshotTs < S.createdTs AND P has no attached child. No
+//       recency bound (a save can be loaded much later). Pick the P with
+//       the greatest lastSnapshotTs; if the top two candidates tie EXACTLY,
+//       attach to neither (S becomes an orphan, with a warning). Edge
+//       "load_resume_temporal".
 //
 // 3. Everything else: root of a brand-new game.
 //
@@ -98,6 +136,9 @@ export interface SessionFacts {
   // snapshot was recorded, or none carried a recognizable turn field.
   firstRecordedGameTurn: number | null;
   lastRecordedGameTurn: number | null;
+  // The `ts` field of this session's highest-N snapshot — the wall-clock time
+  // of its last recorded turn. Drives the temporal fallback rules (T1/T2).
+  lastSnapshotTs: number | null;
 }
 
 export interface StitchInput {
@@ -108,7 +149,13 @@ export interface StitchInput {
 // Output model
 // ---------------------------------------------------------------------------
 
-export type StitchEdge = "root" | "age_transition" | "load_resume" | "same_run";
+export type StitchEdge =
+  | "root"
+  | "age_transition"
+  | "load_resume"
+  | "same_run"
+  | "age_transition_temporal"
+  | "load_resume_temporal";
 
 export interface StitchedSession {
   sessionId: string;
@@ -228,58 +275,131 @@ export function stitchSessions(input: StitchInput): StitchResult {
     claimedParents.add(parentId);
   }
 
+  // ---- Temporal fallback rules (T1/T2) — see header spec. ------------------
+
+  const TEMPORAL_AGE_WINDOW_MS = 300_000; // T1: 5 min max gap across an age reload
+  const TEMPORAL_AMBIGUITY_MS = 10_000; // T1: warn when candidates are this close
+
+  interface TemporalCandidate {
+    p: SessionFacts;
+    ts: number; // p.lastSnapshotTs, non-null by construction
+  }
+
+  // Shared candidate scan: unclaimed sessions with v2 meta and a known
+  // lastSnapshotTs strictly before S's creation, sorted latest-first (with a
+  // sessionId tiebreak so exact-tie ordering is still deterministic).
+  function temporalCandidates(s: SessionFacts, meta: SessionMetaV2, accept: (p: SessionFacts, pMeta: SessionMetaV2) => boolean): TemporalCandidate[] {
+    const out: TemporalCandidate[] = [];
+    for (const p of input.sessions) {
+      if (p.sessionId === s.sessionId) continue;
+      if (claimedParents.has(p.sessionId)) continue;
+      const pMeta = p.meta;
+      if (pMeta === null) continue;
+      if (p.lastSnapshotTs === null) continue;
+      if (p.lastSnapshotTs >= meta.createdTs) continue;
+      if (!accept(p, pMeta)) continue;
+      out.push({ p, ts: p.lastSnapshotTs });
+    }
+    out.sort((a, b) => b.ts - a.ts || a.p.sessionId.localeCompare(b.p.sessionId));
+    return out;
+  }
+
+  // T1: temporal age transition — see header spec.
+  function tryTemporalAgeTransition(s: SessionFacts, meta: SessionMetaV2): boolean {
+    if (meta.startGameTurn > 3) return false;
+    const cands = temporalCandidates(
+      s,
+      meta,
+      (_p, pMeta) => pMeta.age !== meta.age,
+    ).filter((c) => meta.createdTs - c.ts <= TEMPORAL_AGE_WINDOW_MS);
+    const best = cands[0];
+    if (best === undefined) return false;
+    const runnerUp = cands[1];
+    if (runnerUp !== undefined && best.ts - runnerUp.ts <= TEMPORAL_AMBIGUITY_MS) {
+      warnings.push(
+        `session ${s.sessionId}: multiple temporal age-transition candidates within 10s ` +
+          `(${best.p.sessionId} @ ${best.ts}, ${runnerUp.p.sessionId} @ ${runnerUp.ts}) — attached to the latest (${best.p.sessionId})`,
+      );
+    }
+    attach(s, best.p.sessionId, "age_transition_temporal");
+    return true;
+  }
+
+  // T2: temporal load resume — see header spec. Returns true when S was
+  // handled (attached OR deliberately orphaned on an exact tie).
+  function tryTemporalLoadResume(s: SessionFacts, meta: SessionMetaV2): boolean {
+    if (meta.startGameTurn <= 2) return false;
+    const cands = temporalCandidates(s, meta, (p, pMeta) => {
+      if (pMeta.age !== meta.age) return false;
+      if (p.lastRecordedGameTurn === null) return false;
+      return meta.startGameTurn <= p.lastRecordedGameTurn + 1;
+    });
+    const best = cands[0];
+    if (best === undefined) return false;
+    const runnerUp = cands[1];
+    if (runnerUp !== undefined && runnerUp.ts === best.ts) {
+      orphans.push(s.sessionId);
+      warnings.push(
+        `session ${s.sessionId}: two temporal load-resume candidates tie exactly at lastSnapshotTs=${best.ts} ` +
+          `(${best.p.sessionId}, ${runnerUp.p.sessionId}) — cannot attach deterministically, orphaned`,
+      );
+      return true;
+    }
+    attach(s, best.p.sessionId, "load_resume_temporal");
+    return true;
+  }
+
   for (const s of ordered) {
     const meta = s.meta;
     if (meta === null) continue; // unreachable — candidates only holds meta!=null
 
+    // ---- Rule 2: observed-based chaining (dead in practice — key-blind
+    // localStorage reads mean observed never names a real session; see
+    // header). If it can't attach, remember the would-be root warning and
+    // fall through to the temporal rules.
+    let rootWarning: string | null = null;
     const observed = meta.observed;
-    if (observed === null || observed.sessionId === null) {
-      newGame(s.sessionId, "root", null);
-      continue;
+    if (observed !== null && observed.sessionId !== null) {
+      const parentId = observed.sessionId;
+      const parent = bySessionId.get(parentId);
+      if (parent === undefined) {
+        rootWarning = `session ${s.sessionId}: observed names session ${parentId}, which does not exist in this dataset — treated as new root`;
+      } else {
+        const ageChanged = meta.age !== observed.lastAge;
+        const isAgeTransition = ageChanged && meta.startGameTurn <= 3;
+
+        const upperBound =
+          parent.lastRecordedGameTurn !== null
+            ? parent.lastRecordedGameTurn + 1
+            : observed.totalTurns !== null
+              ? observed.totalTurns + 1
+              : null;
+        const isLoadResume =
+          !ageChanged && meta.startGameTurn > 2 && upperBound !== null && meta.startGameTurn <= upperBound;
+
+        if (isAgeTransition) {
+          attach(s, parentId, "age_transition");
+          continue;
+        }
+        if (isLoadResume) {
+          attach(s, parentId, "load_resume");
+          continue;
+        }
+        if (!ageChanged && meta.startGameTurn <= 2) {
+          // Known limitation — see header comment.
+          rootWarning = `session ${s.sessionId}: same age as observed session ${parentId} and startGameTurn <= 2 — indistinguishable from a fresh game (known limitation), treated as new root`;
+        } else if (!ageChanged && meta.startGameTurn > 2 && upperBound === null) {
+          rootWarning = `session ${s.sessionId}: observed session ${parentId} has no known last turn — cannot evaluate load_resume bound, treated as new root`;
+        }
+      }
     }
 
-    const parentId = observed.sessionId;
-    const parent = bySessionId.get(parentId);
-    if (parent === undefined) {
-      newGame(
-        s.sessionId,
-        "root",
-        `session ${s.sessionId}: observed names session ${parentId}, which does not exist in this dataset — treated as new root`,
-      );
-      continue;
-    }
+    // ---- Temporal fallbacks: T1, then T2.
+    if (tryTemporalAgeTransition(s, meta)) continue;
+    if (tryTemporalLoadResume(s, meta)) continue;
 
-    const ageChanged = meta.age !== observed.lastAge;
-    const isAgeTransition = ageChanged && meta.startGameTurn <= 3;
-
-    const upperBound =
-      parent.lastRecordedGameTurn !== null
-        ? parent.lastRecordedGameTurn + 1
-        : observed.totalTurns !== null
-          ? observed.totalTurns + 1
-          : null;
-    const isLoadResume = !ageChanged && meta.startGameTurn > 2 && upperBound !== null && meta.startGameTurn <= upperBound;
-
-    if (isAgeTransition) {
-      attach(s, parentId, "age_transition");
-    } else if (isLoadResume) {
-      attach(s, parentId, "load_resume");
-    } else if (!ageChanged && meta.startGameTurn <= 2) {
-      // Known limitation — see header comment.
-      newGame(
-        s.sessionId,
-        "root",
-        `session ${s.sessionId}: same age as observed session ${parentId} and startGameTurn <= 2 — indistinguishable from a fresh game (known limitation), treated as new root`,
-      );
-    } else if (!ageChanged && meta.startGameTurn > 2 && upperBound === null) {
-      newGame(
-        s.sessionId,
-        "root",
-        `session ${s.sessionId}: observed session ${parentId} has no known last turn — cannot evaluate load_resume bound, treated as new root`,
-      );
-    } else {
-      newGame(s.sessionId, "root", null);
-    }
+    // ---- Rule 3: root of a new game.
+    newGame(s.sessionId, "root", rootWarning);
   }
 
   return { games, orphans, warnings };
