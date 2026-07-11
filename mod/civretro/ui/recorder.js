@@ -30,11 +30,36 @@
 //   guard at the bottom auto-initializes in game context
 //   (typeof module === 'undefined') and exports both functions for Node.js.
 //
-// localStorage keys (origin: fs://game, table: LocalStorage.sqlite):
-//   civretro:session           — session metadata (id, runId, isMP, etc.)
-//   civretro:index             — { sessionId, turns[], totalTurns, latest, lastTs, ages[] }
-//   civretro:{sessionId}:t:{N} — full omniscient snapshot for global turn N
-//   civretro:map:{age}         — terrain/resource/feature tile snapshot for each age
+// localStorage keys (origin: fs://game, table: LocalStorage.sqlite) — SCHEMA v2:
+//   civretro:{sessionId}:meta      — per-session metadata, written ONCE at session creation and
+//                                    never rewritten (not on resume, not by later sessions):
+//                                    { v: 2, recorder: "2.0.0", id, runId, createdTs, age,
+//                                      startGameTurn, localPlayerId, isMP, observed }
+//                                    `observed` is the raw parsed civretro:index this session saw
+//                                    at boot (possibly a previous game's), or null — the post-hoc
+//                                    stitcher uses it to chain sessions into games.
+//   civretro:index                 — { v: 2, sessionId, turns[], totalTurns, latest, lastTs,
+//                                      lastAge, ages[], runId? } — latest-session pointer,
+//                                    rewritten every turn (v1 shape plus `v`).
+//   civretro:{sessionId}:t:{N}     — full omniscient snapshot for global turn N (unchanged).
+//   civretro:{sessionId}:map:{age} — terrain/resource/feature tile snapshot per age, namespaced
+//                                    by session so a later game never overwrites an earlier one
+//                                    (v1's civretro:map:{age} leaked across games).
+//   civretro:errors                — { v: 2, entries: [{ts, sid, where, msg}] } bounded ring
+//                                    buffer (max 25, oldest dropped); every swallowed exception
+//                                    appends here and logs "CIVRETRO:error {where}: {msg}".
+//   civretro:session               — legacy v1 session record (latest session only), kept
+//                                    byte-compatible for driver compat.
+
+var RECORDER_VERSION = "2.0.0";
+
+// -------------------------------------------------------------------------
+// Key builders — the one place localStorage key strings are constructed.
+// -------------------------------------------------------------------------
+
+function turnKey(sid, n)  { return "civretro:" + sid + ":t:" + n; }
+function metaKey(sid)     { return "civretro:" + sid + ":meta"; }
+function mapKey(sid, age) { return "civretro:" + sid + ":map:" + age; }
 
 // -------------------------------------------------------------------------
 // buildSnapshot — pure per-turn snapshot builder. See "Testability" above.
@@ -215,7 +240,72 @@ function createRecorder(deps) {
     var sessionId = null;
     var globalTurn = 0;
     var currentAge = null;  // tracks age transitions in updateIndex
-    var configRunId = null; // runId from civretro:config; closure-level so updateIndex can embed it
+    var configRunId = null; // runId from civretro:config; read once in initSession, reused everywhere
+
+    // -------------------------------------------------------------------------
+    // Error channel — civretro:errors ring buffer (max 25 entries) + a
+    // CIVRETRO:error log line. Every exception the recorder swallows is
+    // reported here instead of vanishing. The buffer write is itself fully
+    // guarded and uses raw localStorage (not writeJson) so it can never
+    // recurse or throw.
+    // -------------------------------------------------------------------------
+
+    var ERRORS_KEY = "civretro:errors";
+    var ERRORS_MAX = 25;
+
+    function reportError(where, msg) {
+        try { Automation.log("CIVRETRO:error " + where + ": " + msg); } catch (e) {}
+        try {
+            var buf = null;
+            try {
+                var raw = localStorage.getItem(ERRORS_KEY);
+                if (raw) buf = JSON.parse(raw);
+            } catch (e2) { buf = null; }
+            if (!buf || !buf.entries) buf = { v: 2, entries: [] };
+            // Re-wrap into a fresh native array (Gameface JSON arrays can lack
+            // Array.prototype — same quirk updateIndex guards against).
+            var entries = [];
+            for (var i = 0; i < buf.entries.length; i++) entries.push(buf.entries[i]);
+            entries.push({ ts: now(), sid: sessionId, where: where, msg: msg });
+            if (entries.length > ERRORS_MAX) entries = entries.slice(entries.length - ERRORS_MAX);
+            localStorage.setItem(ERRORS_KEY, JSON.stringify({ v: 2, entries: entries }));
+        } catch (e3) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // JSON persistence helpers — all localStorage JSON traffic goes through
+    // these; failures (storage throw, malformed JSON) go to the error channel.
+    // -------------------------------------------------------------------------
+
+    function readJson(key) {
+        try {
+            var raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            reportError("readJson:" + key, e.message);
+            return null;
+        }
+    }
+
+    function writeJson(key, obj) {
+        try {
+            localStorage.setItem(key, JSON.stringify(obj));
+            return true;
+        } catch (e) {
+            reportError("writeJson:" + key, e.message);
+            return false;
+        }
+    }
+
+    function detectMP() {
+        try {
+            return !!(!UI.isInShell() && typeof Network !== "undefined"
+                      && Network.getServerType && Network.getServerType() !== 0);
+        } catch (e) {
+            reportError("detectMP", e.message);
+            return false;
+        }
+    }
 
     // -------------------------------------------------------------------------
     // initSession — run once at createRecorder() time (same moment relative to
@@ -232,15 +322,17 @@ function createRecorder(deps) {
 
     function initSession() {
         // Read the runId written by the driver before this game launch.
-        try {
-            var cfgRaw = localStorage.getItem("civretro:config");
-            if (cfgRaw) { var cfg = JSON.parse(cfgRaw); configRunId = cfg.runId || null; }
-        } catch (e) {}
+        var cfg = readJson("civretro:config");
+        configRunId = (cfg && cfg.runId) || null;
+
+        // The raw index as this context found it at boot — possibly stale,
+        // possibly a previous game's. On a new session it is captured verbatim
+        // into meta.observed before this session's writes overwrite it.
+        var observedIdx = readJson("civretro:index");
 
         try {
-            var idxRaw = localStorage.getItem("civretro:index");
-            if (idxRaw) {
-                var idx = JSON.parse(idxRaw);
+            if (observedIdx) {
+                var idx = observedIdx;
                 // idx.runId is written by updateIndex every turn, so it's reliably
                 // flushed to SQLite by the time the next age's context boots.
                 var sameRun = configRunId && idx.runId && configRunId === idx.runId;
@@ -253,17 +345,33 @@ function createRecorder(deps) {
                         if (idx.ages && idx.ages.length > 0) {
                             currentAge = idx.ages[idx.ages.length - 1].age;
                         }
+                        // Resume: meta is per-session and already written at
+                        // creation — do NOT rewrite it here.
                         Automation.log("CIVRETRO:session:resume id=" + sessionId + " globalTurn=" + globalTurn
                                        + " ageChanged=" + ageChanged + " ageMs=" + Math.round(ageMs / 1000) + "s");
                         return;
                     }
                 }
             }
-        } catch (e) {}
+        } catch (e) {
+            reportError("initSession", e.message);
+        }
 
         sessionId = "s" + now().toString(36);
         globalTurn = 0;
         currentAge = null;
+        writeJson(metaKey(sessionId), {
+            v: 2,
+            recorder: RECORDER_VERSION,
+            id: sessionId,
+            runId: configRunId,
+            createdTs: now(),
+            age: (typeof Game !== "undefined") ? Game.age : null,
+            startGameTurn: (typeof Game !== "undefined") ? Game.turn : null,
+            localPlayerId: (typeof GameContext !== "undefined") ? GameContext.localPlayerID : null,
+            isMP: detectMP(),
+            observed: observedIdx
+        });
         Automation.log("CIVRETRO:session:new id=" + sessionId + " runId=" + configRunId);
     }
 
@@ -294,8 +402,7 @@ function createRecorder(deps) {
                 mapW: w, mapH: h,
                 tiles: tiles
             };
-            var mapKey = "civretro:map:" + Game.age;
-            localStorage.setItem(mapKey, JSON.stringify(snap));
+            writeJson(mapKey(sessionId, Game.age), snap);
             Automation.log("CIVRETRO:mapSnapshot age=" + Game.age + " tiles=" + tiles.length);
         } catch(e) {
             Automation.log("CIVRETRO:mapSnapshot:ERR:" + e.message);
@@ -308,19 +415,19 @@ function createRecorder(deps) {
 
     function updateIndex(snap) {
         try {
-            var raw = localStorage.getItem("civretro:index");
-            var idx = raw ? JSON.parse(raw) : null;
+            var idx = readJson("civretro:index");
             // Coherent Gameface's native JSON parser can return arrays that don't
             // inherit from the current realm's Array.prototype, causing .push to
             // throw "is not a function". Always re-wrap turns and ages into new
             // native arrays. Also reset the index if it belongs to a different session
             // (stale autoplay index left in localStorage).
             if (!idx || idx.sessionId !== sessionId) {
-                idx = { sessionId: sessionId, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: [] };
+                idx = { v: 2, sessionId: sessionId, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: [] };
             } else {
                 idx.turns = Array.isArray(idx.turns) ? idx.turns.slice() : [];
                 idx.ages  = Array.isArray(idx.ages)  ? idx.ages.slice()  : [];
             }
+            idx.v = 2;
             idx.turns.push(globalTurn);
             idx.totalTurns = globalTurn;
             idx.latest = globalTurn;
@@ -339,46 +446,35 @@ function createRecorder(deps) {
                 currentAge = snapAge;
             }
 
-            localStorage.setItem("civretro:index", JSON.stringify(idx));
+            writeJson("civretro:index", idx);
         } catch (e) {
             Automation.log("CIVRETRO:updateIndex:ERR:" + e.message);
         }
     }
 
     // -------------------------------------------------------------------------
-    // onGameStarted — write session metadata (new games only); capture map snapshot.
-    // Called at game start AND at each age transition (Coherent context reload).
+    // onGameStarted — write the legacy session record (new games only); capture
+    // map snapshot. Called at game start AND at each age transition (Coherent
+    // context reload). The v2 per-session meta key is written in initSession.
     // -------------------------------------------------------------------------
 
     function onGameStarted() {
         try {
             if (globalTurn === 0) {
-                // New game: write session metadata and initialize a fresh index
-                var isMP = false;
-                try {
-                    isMP = !UI.isInShell() && typeof Network !== "undefined"
-                           && Network.getServerType && Network.getServerType() !== 0;
-                } catch (e) {}
-
-                var configRunId2 = null;
-                try {
-                    var cfgRaw2 = localStorage.getItem("civretro:config");
-                    if (cfgRaw2) { var cfg2 = JSON.parse(cfgRaw2); configRunId2 = cfg2.runId || null; }
-                } catch (e) {}
-
-                var meta = {
+                // New game: write the legacy (v1-shape) session record — kept
+                // byte-compatible for the driver — and initialize a fresh index.
+                writeJson("civretro:session", {
                     id: sessionId,
-                    runId: configRunId2,
+                    runId: configRunId,
                     startTurn: Game.turn,
                     age: Game.age,
                     ts: now(),
                     localPlayerId: GameContext.localPlayerID,
-                    isMP: isMP
-                };
-                localStorage.setItem("civretro:session", JSON.stringify(meta));
-                localStorage.setItem("civretro:index", JSON.stringify({
-                    sessionId: sessionId, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: []
-                }));
+                    isMP: detectMP()
+                });
+                writeJson("civretro:index", {
+                    v: 2, sessionId: sessionId, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: []
+                });
             }
             // Age transitions: do NOT overwrite civretro:session or civretro:index here.
             // Age markers are written in updateIndex() on the first turn of the new age.
@@ -413,9 +509,9 @@ function createRecorder(deps) {
                 now: now,
                 log: function (msg) { Automation.log(msg); }
             });
-            localStorage.setItem("civretro:" + sessionId + ":t:" + globalTurn, JSON.stringify(snap));
+            writeJson(turnKey(sessionId, globalTurn), snap);
             if (globalTurn === 1) {
-                localStorage.setItem("civretro:firstTurn", JSON.stringify({ sessionId: sessionId, ts: now(), ageTurn: ageTurn }));
+                writeJson("civretro:firstTurn", { sessionId: sessionId, ts: now(), ageTurn: ageTurn });
             }
             updateIndex(snap);
             Automation.log("CIVRETRO:turn:" + ageTurn + " global=" + globalTurn);
@@ -431,7 +527,9 @@ function createRecorder(deps) {
     function onLocalPlayerTurnBegin() {
         try {
             Automation.log("CIVRETRO:localTurn:" + Game.turn);
-        } catch (e) {}
+        } catch (e) {
+            reportError("localPlayerTurnBegin", e.message);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -446,11 +544,7 @@ function createRecorder(deps) {
     // -------------------------------------------------------------------------
 
     setIntervalFn(function() {
-        try {
-            localStorage.setItem("civretro:heartbeat", JSON.stringify({
-                sessionId: sessionId, globalTurn: globalTurn, ts: now()
-            }));
-        } catch(e) { Automation.log("CIVRETRO:heartbeat:ERR:" + e.message); }
+        writeJson("civretro:heartbeat", { sessionId: sessionId, globalTurn: globalTurn, ts: now() });
     }, 30000);
 
     // -------------------------------------------------------------------------

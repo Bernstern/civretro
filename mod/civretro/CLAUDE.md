@@ -11,5 +11,16 @@ descriptor (`ShowInBrowser 1` — this is the one mod real users install).
 - The recorder must stay safe for human single/multiplayer games — it does not depend on the harness or
   driver. Keep capture side-effect-free with respect to gameplay.
 
+## localStorage schema (v2, recorder 2.0.0)
+
+| Key | Contents |
+| --- | --- |
+| `civretro:{sessionId}:meta` | `{ v: 2, recorder, id, runId, createdTs, age, startGameTurn, localPlayerId, isMP, observed }` — written once at session creation, never rewritten (not on resume, not by later sessions). `observed` is the raw `civretro:index` this session saw at boot (or null); the post-hoc stitcher uses it to chain sessions into games. |
+| `civretro:index` | `{ v: 2, sessionId, turns[], totalTurns, latest, lastTs, lastAge, ages[], runId? }` — latest-session pointer, rewritten every turn (v1 shape plus `v`). |
+| `civretro:{sessionId}:t:{N}` | Full omniscient snapshot for global turn N. |
+| `civretro:{sessionId}:map:{age}` | Terrain/resource/feature tile snapshot per age, namespaced by session (v1's `civretro:map:{age}` leaked across games). |
+| `civretro:errors` | `{ v: 2, entries: [{ts, sid, where, msg}] }` — bounded ring buffer (max 25, oldest dropped). Every swallowed exception appends here and logs `CIVRETRO:error {where}: {msg}`. |
+| `civretro:session` | Legacy v1 session record (latest session only), kept byte-compatible for driver compat. |
+
 Heads-up: the recorder version running in a live install can lag the repo's `recorder.js`, so field
 shapes in captured data may differ from the current source. Confirm against the actual DB when parsing.

@@ -6,11 +6,13 @@
  * createRecorder() is a pure factory — each call gets a fresh closure — so
  * resetModules() is not needed between tests.
  *
- * Two describe groups:
+ * Two kinds of describe groups:
  *   - "initSession matrix" / "turn capture" / "session meta" / "age markers"
- *     exercise createRecorder(deps) end-to-end via mocked localStorage +
- *     engine, pinning the CURRENT session-detection and persistence
- *     semantics (including the 20-minute same-age resume window).
+ *     plus the "schema v2" groups exercise createRecorder(deps) end-to-end
+ *     via mocked localStorage + engine, pinning the session-detection and
+ *     schema v2 persistence semantics: per-session meta with observed-index
+ *     capture, session-namespaced map keys, the civretro:errors ring buffer,
+ *     version fields, and the 20-minute same-age resume window.
  *   - "buildSnapshot" calls the pure per-turn snapshot builder directly,
  *     with no localStorage/engine involved at all.
  */
@@ -204,10 +206,31 @@ function index(fields: Record<string, unknown>) {
   return JSON.stringify({ sessionId: "sOld", turns: [1], totalTurns: 1, latest: 1, lastTs: 0, ages: [], ...fields });
 }
 
-function sessionLogLines(deps: RecorderDeps): string[] {
+function logLines(deps: RecorderDeps, prefix: string): string[] {
   return (deps.Automation.log as ReturnType<typeof vi.fn>).mock.calls
     .map(call => call[0] as string)
-    .filter(msg => msg.indexOf("CIVRETRO:session:") === 0);
+    .filter(msg => msg.indexOf(prefix) === 0);
+}
+
+function sessionLogLines(deps: RecorderDeps): string[] {
+  return logLines(deps, "CIVRETRO:session:");
+}
+
+/** Extract the sessionId minted by a CIVRETRO:session:new log line. */
+function newSessionId(deps: RecorderDeps): string {
+  const line = logLines(deps, "CIVRETRO:session:new")[0] ?? "";
+  const sid = line.match(/ id=(s[a-z0-9]+) /)?.[1] ?? "";
+  expect(sid).not.toBe("");
+  return sid;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: error-buffer entries are plain data bags inspected field-by-field.
+function errorEntries(ls: MockLocalStorage): any[] {
+  const raw = ls.store["civretro:errors"];
+  if (!raw) return [];
+  const buf = JSON.parse(raw);
+  expect(buf.v).toBe(2);
+  return buf.entries;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,16 +299,21 @@ describe("initSession matrix", () => {
     expect(lines[0]).toMatch(/^CIVRETRO:session:new id=s[a-z0-9]+ runId=run-new$/);
   });
 
-  it("malformed JSON in civretro:config: no throw, new session", () => {
+  it("malformed JSON in civretro:config: no throw, new session, error reported (v2)", () => {
     const deps = makeDeps({}, { "civretro:config": "{not json" });
     expect(() => createRecorder(deps)).not.toThrow();
 
     const lines = sessionLogLines(deps);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^CIVRETRO:session:new id=s[a-z0-9]+ runId=null$/);
+
+    // v2: readJson routes the parse failure to the error channel instead of swallowing it.
+    const entries = errorEntries(deps.localStorage);
+    expect(entries.some(e => e.where === "readJson:civretro:config")).toBe(true);
+    expect(logLines(deps, "CIVRETRO:error readJson:civretro:config")).toHaveLength(1);
   });
 
-  it("malformed JSON in civretro:index: no throw, new session", () => {
+  it("malformed JSON in civretro:index: no throw, new session, error reported (v2)", () => {
     const deps = makeDeps({}, {
       "civretro:config": config("run1"),
       "civretro:index": "{not json",
@@ -295,6 +323,9 @@ describe("initSession matrix", () => {
     const lines = sessionLogLines(deps);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^CIVRETRO:session:new id=s[a-z0-9]+ runId=run1$/);
+
+    const entries = errorEntries(deps.localStorage);
+    expect(entries.some(e => e.where === "readJson:civretro:index")).toBe(true);
   });
 });
 
@@ -318,6 +349,7 @@ describe("turn capture (onTurnEnd)", () => {
     expect(snap.ageTurn).toBe(1);
 
     const idx = JSON.parse(deps.localStorage.store["civretro:index"] as string);
+    expect(idx.v).toBe(2); // schema v2 version stamp — pre-v2 fields below are unchanged
     expect(idx.turns).toEqual([1]);
     expect(idx.totalTurns).toBe(1);
     expect(idx.latest).toBe(1);
@@ -395,7 +427,7 @@ describe("session meta write (onGameStarted)", () => {
     expect(typeof meta.id).toBe("string");
 
     const idx = JSON.parse(deps.localStorage.store["civretro:index"] as string);
-    expect(idx).toMatchObject({ sessionId: meta.id, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: [] });
+    expect(idx).toMatchObject({ v: 2, sessionId: meta.id, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: [] });
   });
 
   it("does not rewrite civretro:session/civretro:index once globalTurn > 0 (age-transition re-entry)", () => {
@@ -438,6 +470,249 @@ describe("age markers in updateIndex", () => {
     expect(idx.ages).toHaveLength(1);
     expect(idx.ages[0]).toMatchObject({ age: "AGE_EXPLORATION", atGlobalTurn: 3 });
     expect(typeof idx.ages[0].ts).toBe("number");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Schema v2: per-session meta key (civretro:{sessionId}:meta)
+// ---------------------------------------------------------------------------
+
+describe("schema v2: session meta key", () => {
+  it("writes civretro:{sid}:meta at session creation with all v2 fields; observed = the raw pre-boot index", () => {
+    const prevIndex = {
+      sessionId: "sGame1", turns: [1, 2], totalTurns: 2, latest: 2,
+      lastTs: 1600000000000, lastAge: "AGE_ANTIQUITY", ages: [], runId: "run-old",
+    };
+    const deps = makeDeps({
+      Game: { turn: 3, age: "AGE_ANTIQUITY" },
+      GameContext: { localPlayerID: 7 },
+      now: () => 1700000000000,
+    }, {
+      "civretro:config": config("run-new"),
+      "civretro:index": JSON.stringify(prevIndex),
+    });
+    createRecorder(deps);
+
+    const sid = newSessionId(deps);
+    const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
+    expect(meta).toEqual({
+      v: 2,
+      recorder: "2.0.0",
+      id: sid,
+      runId: "run-new",
+      createdTs: 1700000000000,
+      age: "AGE_ANTIQUITY",
+      startGameTurn: 3,
+      localPlayerId: 7,
+      isMP: false,
+      observed: prevIndex, // verbatim capture of what this boot saw, pre-overwrite
+    });
+  });
+
+  it("meta.observed captures a quirk-corrupted index verbatim (no normalization)", () => {
+    // Observed live: after 29 recorded turns, index.turns = [29] (single element —
+    // the Gameface array-push quirk) and ages = []. The stitcher relies on
+    // totalTurns/lastAge/lastTs/runId, so observed must be a verbatim copy of
+    // whatever was there, never a repair of the untrustworthy arrays.
+    const corruptIndex = {
+      sessionId: "sGame1", turns: [29], totalTurns: 29, latest: 29,
+      lastTs: 1699990000000, lastAge: -610349106, ages: [], runId: "run-old",
+    };
+    const deps = makeDeps({}, {
+      "civretro:config": config("run-new"),
+      "civretro:index": JSON.stringify(corruptIndex),
+    });
+    createRecorder(deps);
+
+    const sid = newSessionId(deps);
+    const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
+    expect(meta.observed).toEqual(corruptIndex);
+  });
+
+  it("meta.observed is null when no index existed at boot", () => {
+    const deps = makeDeps({}, { "civretro:config": config("run1") });
+    createRecorder(deps);
+
+    const sid = newSessionId(deps);
+    const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
+    expect(meta.observed).toBeNull();
+  });
+
+  it("human game (no civretro:config): new session, meta.runId null, observed still captures the stale index", () => {
+    const prevIndex = {
+      sessionId: "sGame1", turns: [9], totalTurns: 9, latest: 9,
+      lastTs: 1699990000000, lastAge: "AGE_MODERN", ages: [], runId: "run-old",
+    };
+    const deps = makeDeps({}, { "civretro:index": JSON.stringify(prevIndex) });
+    createRecorder(deps);
+
+    const sid = newSessionId(deps);
+    const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
+    expect(meta.runId).toBeNull();
+    expect(meta.observed).toEqual(prevIndex);
+  });
+
+  it("resume path (same runId, age transition) does NOT rewrite the session's meta key", () => {
+    const metaSentinel = JSON.stringify({ v: 2, recorder: "2.0.0", id: "sOld", sentinel: true });
+    const deps = makeDeps({ Game: { turn: 1, age: "AGE_EXPLORATION" } }, {
+      "civretro:config": config("run1"),
+      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 0 }),
+      "civretro:sOld:meta": metaSentinel,
+    });
+    createRecorder(deps);
+    deps.engine.trigger("GameStarted"); // age-transition re-entry
+
+    expect(sessionLogLines(deps)[0]).toContain("CIVRETRO:session:resume id=sOld");
+    expect(deps.localStorage.store["civretro:sOld:meta"]).toBe(metaSentinel);
+    const metaWrites = (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([k]) => typeof k === "string" && k.endsWith(":meta"));
+    expect(metaWrites).toHaveLength(0);
+  });
+
+  it("version fields: meta.v === 2, meta.recorder === '2.0.0', index.v === 2", () => {
+    const deps = makeDeps({}, { "civretro:config": config("run1") });
+    createRecorder(deps);
+    deps.engine.trigger("TurnEnd", { turn: 1 });
+
+    const sid = newSessionId(deps);
+    const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
+    expect(meta.v).toBe(2);
+    expect(meta.recorder).toBe("2.0.0");
+    const idx = JSON.parse(deps.localStorage.store["civretro:index"] as string);
+    expect(idx.v).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Schema v2: second-game isolation (leakage guard)
+// ---------------------------------------------------------------------------
+
+describe("schema v2: second game does not clobber the first", () => {
+  it("game 2 leaves game 1's meta/turn/map keys untouched and links back via meta.observed", () => {
+    // --- Game 1 (driver run runA): 2 turns ---
+    const ls = makeLocalStorage({ "civretro:config": config("runA") });
+    const deps1 = makeDeps({ localStorage: ls, now: () => 1700000000000 });
+    createRecorder(deps1);
+    deps1.engine.trigger("GameStarted");
+    deps1.engine.trigger("TurnEnd", { turn: 1 });
+    deps1.engine.trigger("TurnEnd", { turn: 2 });
+
+    const sid1 = newSessionId(deps1);
+    const game1Keys = [
+      `civretro:${sid1}:meta`,
+      `civretro:${sid1}:t:1`,
+      `civretro:${sid1}:t:2`,
+      `civretro:${sid1}:map:AGE_ANTIQUITY`,
+    ];
+    const game1Values: Record<string, string> = {};
+    for (const k of game1Keys) {
+      expect(ls.store[k]).toBeDefined();
+      game1Values[k] = ls.store[k] as string;
+    }
+    const game1FinalIndex = ls.store["civretro:index"] as string;
+
+    // --- Game 2: driver writes a new runId, context reboots into a new recorder ---
+    ls.store["civretro:config"] = config("runB");
+    const deps2 = makeDeps({ localStorage: ls, now: () => 1800000000000 });
+    createRecorder(deps2);
+    deps2.engine.trigger("GameStarted");
+    deps2.engine.trigger("TurnEnd", { turn: 1 });
+
+    const sid2 = newSessionId(deps2);
+    expect(sid2).not.toBe(sid1);
+
+    // Leakage guard: every game 1 key is byte-identical to before game 2 ran.
+    for (const k of game1Keys) expect(ls.store[k]).toBe(game1Values[k]);
+
+    // Game 2 got its own namespaced keys; the shared index now points at it.
+    expect(ls.store[`civretro:${sid2}:meta`]).toBeDefined();
+    expect(ls.store[`civretro:${sid2}:t:1`]).toBeDefined();
+    expect(JSON.parse(ls.store["civretro:index"] as string).sessionId).toBe(sid2);
+
+    // Stitching hook: session 2 observed game 1's final index at boot.
+    const meta2 = JSON.parse(ls.store[`civretro:${sid2}:meta`] as string);
+    expect(meta2.observed).toEqual(JSON.parse(game1FinalIndex));
+    expect(meta2.observed.sessionId).toBe(sid1);
+  });
+
+  it("map keys are namespaced per session: two sessions in the same age never overwrite each other, and the v1 civretro:map:{age} key is never written", () => {
+    const ls = makeLocalStorage({ "civretro:config": config("runA") });
+    const deps1 = makeDeps({ localStorage: ls, now: () => 1700000000000 });
+    createRecorder(deps1);
+    deps1.engine.trigger("GameStarted");
+    const sid1 = newSessionId(deps1);
+
+    ls.store["civretro:config"] = config("runB");
+    const deps2 = makeDeps({ localStorage: ls, now: () => 1800000000000 });
+    createRecorder(deps2);
+    deps2.engine.trigger("GameStarted");
+    const sid2 = newSessionId(deps2);
+
+    const key1 = `civretro:${sid1}:map:AGE_ANTIQUITY`;
+    const key2 = `civretro:${sid2}:map:AGE_ANTIQUITY`;
+    expect(key1).not.toBe(key2);
+    expect(JSON.parse(ls.store[key1] as string).sessionId).toBe(sid1);
+    expect(JSON.parse(ls.store[key2] as string).sessionId).toBe(sid2);
+    expect(ls.store["civretro:map:AGE_ANTIQUITY"]).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Schema v2: error channel (civretro:errors ring buffer + CIVRETRO:error log)
+// ---------------------------------------------------------------------------
+
+describe("schema v2: error channel", () => {
+  it("a throwing localStorage.setItem is reported (entry + CIVRETRO:error log) and the recorder keeps working", () => {
+    const deps = makeDeps({}, { "civretro:config": config("run1") });
+    createRecorder(deps);
+    const sid = newSessionId(deps);
+
+    // Fail exactly one write: the turn-1 snapshot.
+    const store = deps.localStorage.store;
+    let failNext = true;
+    (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mockImplementation((k: string, v: string) => {
+      if (failNext && k.indexOf(":t:") !== -1) {
+        failNext = false;
+        throw new Error("disk full");
+      }
+      store[k] = v;
+    });
+    deps.engine.trigger("TurnEnd", { turn: 1 });
+
+    const entries = errorEntries(deps.localStorage);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      sid,
+      where: `writeJson:civretro:${sid}:t:1`,
+      msg: "disk full",
+    });
+    expect(typeof entries[0].ts).toBe("number");
+    expect(logLines(deps, `CIVRETRO:error writeJson:civretro:${sid}:t:1: disk full`)).toHaveLength(1);
+
+    // The failed write did not abort the turn: index advanced and the next turn records fine.
+    expect(JSON.parse(store["civretro:index"] as string).totalTurns).toBe(1);
+    deps.engine.trigger("TurnEnd", { turn: 2 });
+    expect(store[`civretro:${sid}:t:2`]).toBeDefined();
+    expect(JSON.parse(store["civretro:index"] as string).totalTurns).toBe(2);
+  });
+
+  it("ring buffer caps at 25 entries, dropping the oldest", () => {
+    const deps = makeDeps({}, { "civretro:config": config("run1") });
+    createRecorder(deps);
+    const sid = newSessionId(deps);
+
+    const store = deps.localStorage.store;
+    (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mockImplementation((k: string, v: string) => {
+      if (k.indexOf(":t:") !== -1) throw new Error("boom");
+      store[k] = v;
+    });
+    for (let t = 1; t <= 26; t++) deps.engine.trigger("TurnEnd", { turn: t });
+
+    const entries = errorEntries(deps.localStorage);
+    expect(entries).toHaveLength(25);
+    expect(entries[0].where).toBe(`writeJson:civretro:${sid}:t:2`); // t:1 was dropped
+    expect(entries[24].where).toBe(`writeJson:civretro:${sid}:t:26`);
+    expect(entries.every(e => e.msg === "boom" && e.sid === sid)).toBe(true);
   });
 });
 
