@@ -333,8 +333,13 @@ function createRecorder(deps) {
         try {
             if (observedIdx) {
                 var idx = observedIdx;
-                // idx.runId is written by updateIndex every turn, so it's reliably
-                // flushed to SQLite by the time the next age's context boots.
+                // NOTE (2026-07-11): Gameface getItem is key-blind — it returns the
+                // alphabetically-first cached key's value for ANY key (see
+                // .claude/rules/mods.md). observedIdx is therefore the config object
+                // in driver games and this resume path never fires in practice; the
+                // shape checks below reject it. Kept for the day reads work — real
+                // cross-session stitching happens post-hoc from sqlite (stitch.ts)
+                // using the per-session meta written below.
                 var sameRun = configRunId && idx.runId && configRunId === idx.runId;
                 if (sameRun && idx.sessionId && idx.totalTurns > 0) {
                     var ageChanged = (typeof Game !== "undefined") && idx.lastAge !== undefined && idx.lastAge !== Game.age;

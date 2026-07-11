@@ -12,9 +12,21 @@ Each mod is a `<id>.modinfo` XML descriptor plus `ui/*.js` scripts, deployed int
   The context is **fully reloaded at each age boundary**, so any setup must be idempotent and re-run
   safely — do work at module eval time and re-arm on lifecycle events (`PostGameInitialization`,
   `GameStarted`, `GameAgeEnded`, …).
-- **Gameface is not standard V8.** Built-ins — notably `Array.prototype` methods — can behave
-  unexpectedly. Don't assume standard array/object semantics; verify against the live engine. (A
-  Gameface array quirk silently stopped turn capture in the recorder's `updateIndex`.)
+- **Gameface is not standard V8.** Don't assume standard semantics; verify against the live engine
+  (`npm run probe-ls` in tools/driver, or a targeted drive).
+- **`localStorage.getItem` is KEY-BLIND** (probe-verified 2026-07-11, deterministic): for ANY requested
+  key it returns the value of the *alphabetically-first* key present in the context's cache — even for
+  keys that were never written, and even for keys the same context wrote correctly. Writes DO persist
+  to `LocalStorage.sqlite` under their true keys; only in-context reads are broken. Consequences:
+  - Cross-context communication via localStorage reads is impossible. Game lineage is reconstructed
+    post-hoc from sqlite (`stitch.ts`), never at record time.
+  - The recorder's resume path and the harness's `civretro:config` read only work because
+    `civretro:config` sorts alphabetically first among driver-written keys. **Never introduce a
+    civretro key that sorts before `civretro:config`** into a live game context.
+  - The historical "Array.prototype quirk that stopped `updateIndex` turn capture" and the
+    "async sqlite flush race" were both misdiagnoses of this one behavior: `updateIndex`'s
+    read-modify-write got the config value back on every read and rebuilt the index from scratch each
+    turn (hence `turns: [N]` single-element arrays).
 - **Shell vs in-game globals differ.** `Configuration`/`Network`/`UI` exist at the main menu shell,
   but `Autoplay`/`Notifications` only appear once a game is running. Gate any global check on
   `UI.isInShell()` — checking for in-game globals at the menu is a false failure.
