@@ -580,3 +580,116 @@ describe("S4 FAILED_READY — ordering violation", () => {
   it.todo("whenReady resolves before PGI: notifyUIReady not called, game stuck on begin screen");
   it.todo("late PGI after S4: Autoplay armed but notifyUIReady was never called — incomplete recovery");
 });
+
+// ---------------------------------------------------------------------------
+// Failsafe turn cap (S3 -> S5 via a context-local counter, independent of
+// the localStorage-backed turnsPlayed path)
+//
+// The driver's own turn limit is authoritative in normal operation; this
+// failsafe exists for when the driver process has died and nothing else
+// stops Autoplay. To isolate it from the normal turn_limit path (which
+// would otherwise always win the race first in these mocks), these tests
+// use a localStorage double that silently drops writes to
+// civretro:harness_state — simulating the Gameface per-context stale-read
+// bug documented in tools/driver/CLAUDE.md, under which turnsPlayed can
+// never advance. That leaves the plain in-memory contextTurnCount as the
+// only thing that can still stop the game.
+// ---------------------------------------------------------------------------
+
+describe("failsafe turn cap", () => {
+  function makeDeadStateLocalStorage(lsInit: Record<string, string> = {}): MockLocalStorage {
+    const base = makeLocalStorage(lsInit);
+    return {
+      ...base,
+      setItem: vi.fn((k: string, v: string) => {
+        if (k === "civretro:harness_state") return; // dropped — simulates a broken/stale cache
+        base.store[k] = v;
+      }),
+    };
+  }
+
+  it("fires at exactly threshold+1 (turns=20 -> margin=10 -> cap fires when counter exceeds 30)", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({ "civretro:config": config(20) }) });
+    createHarness(deps);
+    expect(deps.Autoplay.isActive).toBe(true);
+
+    for (let i = 0; i < 30; i++) deps.engine.trigger("TurnEnd");
+    expect(gameOver(deps)).toBeNull();
+    expect(deps.Autoplay.isActive).toBe(true);
+
+    deps.engine.trigger("TurnEnd"); // 31st: counter now 31 > 20 + 10
+    expect(deps.Autoplay.setActive).toHaveBeenLastCalledWith(false);
+    expect(gameOver(deps)).toMatchObject({
+      reason:     "failsafe_cap",
+      sessionId:  null,
+      globalTurn: null,
+      runId:      "run1",
+    });
+    expect(typeof gameOver(deps).ts).toBe("number");
+    expect(deps.Automation.log).toHaveBeenCalledWith(expect.stringContaining("CIVRETRO:failsafe:cap"));
+  });
+
+  it("does NOT fire at/below threshold", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({ "civretro:config": config(20) }) });
+    createHarness(deps);
+
+    for (let i = 0; i < 30; i++) deps.engine.trigger("TurnEnd"); // exactly at threshold (20 + 10)
+    expect(gameOver(deps)).toBeNull();
+    expect(deps.Autoplay.isActive).toBe(true);
+    expect(deps.Autoplay.setActive).not.toHaveBeenLastCalledWith(false);
+  });
+
+  it("disarmed when config.turns is 0: no failsafe regardless of TurnEnd count", () => {
+    const deps = makeDeps({
+      localStorage: makeDeadStateLocalStorage({ "civretro:config": JSON.stringify({ turns: 0, runId: "run1" }) }),
+    });
+    createHarness(deps);
+
+    for (let i = 0; i < 60; i++) deps.engine.trigger("TurnEnd");
+    expect(gameOver(deps)).toBeNull();
+    expect(deps.Autoplay.isActive).toBe(true);
+  });
+
+  it("disarmed when config is absent: no failsafe regardless of TurnEnd count", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({}) });
+    createHarness(deps);
+
+    for (let i = 0; i < 60; i++) deps.engine.trigger("TurnEnd");
+    expect(gameOver(deps)).toBeNull();
+  });
+
+  it("does not fire when Autoplay is already inactive", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({ "civretro:config": config(10) }) });
+    createHarness(deps);
+    expect(deps.Autoplay.isActive).toBe(true);
+
+    deps.Autoplay.setActive(false); // simulate external deactivation before the cap is reached
+
+    for (let i = 0; i < 30; i++) deps.engine.trigger("TurnEnd"); // well past target(10) + margin(10)
+
+    expect(gameOver(deps)).toBeNull();
+    expect(deps.Automation.log).not.toHaveBeenCalledWith(expect.stringContaining("CIVRETRO:failsafe:cap"));
+  });
+
+  it("margin math: turns=100 -> margin=25 (25%)", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({ "civretro:config": config(100) }) });
+    createHarness(deps);
+
+    for (let i = 0; i < 125; i++) deps.engine.trigger("TurnEnd"); // == threshold, not yet exceeded
+    expect(gameOver(deps)).toBeNull();
+
+    deps.engine.trigger("TurnEnd"); // 126th: exceeds 100 + 25
+    expect(gameOver(deps)).toMatchObject({ reason: "failsafe_cap" });
+  });
+
+  it("margin math: turns=8 -> margin=10 (floor)", () => {
+    const deps = makeDeps({ localStorage: makeDeadStateLocalStorage({ "civretro:config": config(8) }) });
+    createHarness(deps);
+
+    for (let i = 0; i < 18; i++) deps.engine.trigger("TurnEnd"); // == threshold, not yet exceeded
+    expect(gameOver(deps)).toBeNull();
+
+    deps.engine.trigger("TurnEnd"); // 19th: exceeds 8 + 10
+    expect(gameOver(deps)).toMatchObject({ reason: "failsafe_cap" });
+  });
+});

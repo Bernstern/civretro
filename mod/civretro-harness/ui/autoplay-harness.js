@@ -22,6 +22,21 @@
 //   Writes civretro:game_over to localStorage once the target is reached or
 //   Autoplay deactivates, so the external driver can detect it and exit.
 //
+// Failsafe turn cap:
+//   The driver's own turn limit (poll sqlite, stop Autoplay at target) is
+//   authoritative in normal operation. But if the driver process dies after
+//   launch, nothing stops Autoplay — historically a game ran 1051 turns past
+//   its target, bloating LocalStorage.sqlite to 109 MB and corrupting it.
+//   contextTurnCount is a plain in-memory counter (deliberately NOT
+//   localStorage-backed — Gameface's per-context localStorage cache can serve
+//   stale reads, see tools/driver/CLAUDE.md) incremented on the same TurnEnd
+//   event as the global counter above. If it exceeds target + margin, the
+//   harness force-stops Autoplay itself, independent of whether the
+//   localStorage-backed turnsPlayed path is working. Because the counter is
+//   context-local, it resets at every age-boundary context reload — worst
+//   case is (target + margin) turns *per age context*, bounded rather than
+//   the unbounded runaway seen historically.
+//
 // Testability:
 //   All logic lives in createHarness(deps) — a factory that receives its
 //   dependencies explicitly. In Civ 7 the real game globals are passed in.
@@ -38,8 +53,11 @@ function createHarness(deps) {
     var Automation   = deps.Automation;
     var ls           = deps.localStorage;
 
-    var gameOverWritten = false;
-    var autoplayArmed   = false;  // set synchronously in arm(); read in whenReady
+    var gameOverWritten   = false;
+    var autoplayArmed     = false;  // set synchronously in arm(); read in whenReady
+    var contextTurnCount  = 0;      // plain in-memory failsafe counter — see
+                                     // "Failsafe turn cap" note above. Not
+                                     // localStorage-backed; resets per age context.
 
     // -------------------------------------------------------------------------
     // Persistence helpers
@@ -79,6 +97,32 @@ function createHarness(deps) {
             Automation.log('civretro-harness: game_over reason=' + reason + ' globalTurn=' + (hs.turnsPlayed || 0));
         } catch (e) {
             Automation.log('civretro-harness: game_over write failed: ' + e.message);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Failsafe game-over signal — distinct shape from writeGameOver() above:
+    // globalTurn is deliberately null (the localStorage-backed counter this
+    // failsafe exists to route around cannot be trusted here), and runId is
+    // omitted rather than nulled when absent. Shares the gameOverWritten
+    // guard so it is still write-once per context.
+    // -------------------------------------------------------------------------
+
+    function writeFailsafeGameOver() {
+        if (gameOverWritten) return;
+        gameOverWritten = true;
+        try {
+            var c = cfg();
+            ls.setItem('civretro:game_over', JSON.stringify({
+                sessionId:  null,
+                reason:     'failsafe_cap',
+                ageTurn:    Game ? Game.turn : null,
+                globalTurn: null,
+                ts:         Date.now(),
+                runId:      c.runId || undefined
+            }));
+        } catch (e) {
+            Automation.log('civretro-harness: failsafe game_over write failed: ' + e.message);
         }
     }
 
@@ -124,12 +168,35 @@ function createHarness(deps) {
     // -------------------------------------------------------------------------
     // Turn counter — increment turnsPlayed each global turn, stop at target.
     // TurnEnd fires once per round in Civ 7 (not per player).
+    //
+    // contextTurnCount (the failsafe counter) increments unconditionally so it
+    // keeps counting even if the localStorage-backed path below is broken. The
+    // failsafe check runs before the normal turnsPlayed bookkeeping so it can
+    // still fire even if getHarnessState()/setHarnessState() are misbehaving.
     // -------------------------------------------------------------------------
 
     engine.on('TurnEnd', function () {
+        contextTurnCount++;
+
         var c = cfg();
         var target = c.turns > 0 ? c.turns : 0;
-        if (target === 0) return;
+        if (target === 0) return;  // disarmed: human/unlimited games
+
+        // FAILSAFE: config.turns + margin is a hard ceiling for this age
+        // context. margin gives the driver's own poll loop (and the
+        // turnsPlayed check below, in normal operation) room to win the race
+        // — this only fires once the driver-authoritative paths have failed
+        // to stop the game. Never act if Autoplay is already inactive.
+        var margin = Math.max(10, Math.ceil(target * 0.25));
+        if (contextTurnCount > target + margin) {
+            if (Autoplay.isActive) {
+                try { Autoplay.setActive(false); } catch (e) {}
+                Automation.log('CIVRETRO:failsafe:cap contextTurnCount=' + contextTurnCount
+                    + ' target=' + target + ' margin=' + margin);
+                writeFailsafeGameOver();
+            }
+            return;
+        }
 
         var hs = getHarnessState();
         hs.turnsPlayed = (hs.turnsPlayed || 0) + 1;
