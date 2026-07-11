@@ -1,4 +1,5 @@
 import { CDP } from "./cdp.js";
+import { exitToShell } from "./exitflow.js";
 
 const CDP_RETRY_MS = 10_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -20,12 +21,14 @@ async function connectWithRetry(maxMs: number): Promise<CDP> {
 async function main() {
   const cdp = await connectWithRetry(CDP_RETRY_MS);
   try {
-    const result = await cdp.eval<string>(
-      `try { engine.call("exitToMainMenu"); "ok"; } catch(e) { "err:" + e.message; }`
-    );
-    if (typeof result === "string" && result.startsWith("err:")) {
-      console.error(result);
-      process.exit(1);
+    const result = await exitToShell(cdp);
+    if (!result.ok) {
+      console.error(
+        `ERROR: game did NOT return to main menu after ${result.attempts} attempt(s) — ` +
+          "autoplay may still be running; check the game"
+      );
+      process.exitCode = 1;
+      return;
     }
     console.log("exited to main menu");
   } finally {

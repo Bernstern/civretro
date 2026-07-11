@@ -288,6 +288,14 @@ async function checkLiveGame(): Promise<Check[]> {
     out.push({ name: label, status: "warn", detail: "probe failed" });
   } else if (missing.length === 0) {
     out.push({ name: label, status: "ok", detail: `${need.join(", ")} present` });
+  } else if (midGame && missing.length === 1 && missing[0] === "Notifications") {
+    // Notifications can be legitimately absent during autoplay/observer play —
+    // don't fail the whole environment on it, just flag it.
+    out.push({
+      name: label,
+      status: "warn",
+      detail: "missing: Notifications (can be absent during autoplay/observer play)",
+    });
   } else {
     out.push({
       name: label,

@@ -1,5 +1,6 @@
 import { CDP } from "./cdp.js";
 import { readLSJson } from "./sqlite.js";
+import { exitToShell } from "./exitflow.js";
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 
@@ -532,15 +533,27 @@ async function main() {
   }
 
   log("exiting to main menu...");
-  // Use the default 10s timeout (same as exit.ts standalone tool). The 2s
-  // timeout was too short after an age transition — the new context is still
-  // initializing and the eval would time out silently, leaving autoplay
-  // running indefinitely.
-  try { await cdp.eval('engine.call("exitToMainMenu")'); } catch {}
+  // exitToMainMenu can fail (or lie) silently after an age transition — the
+  // new context is still initializing and the eval throws or times out. Don't
+  // trust a single fire-and-forget call: retry and verify via UI.isInShell()
+  // before declaring success (see exitflow.ts).
+  const exitResult = await exitToShell(cdp);
   await cdp.close();
-  await sleep(3000);
 
-  log(`done — turns=${result.turns} reason=${result.reason} elapsed=${Math.round(result.elapsed / 1000)}s`);
+  if (exitResult.ok) {
+    log(`exited to main menu (verified, ${exitResult.attempts} attempt(s))`);
+  } else {
+    log(
+      "ERROR: game did NOT return to main menu — autoplay may still be running; " +
+        "run `npm run exit` or check the game"
+    );
+  }
+
+  log(`done — turns=${result.turns} reason=${result.reason} elapsed=${Math.round(result.elapsed / 1000)}s exit=${exitResult.ok ? "ok" : "FAILED"}`);
+
+  if (!exitResult.ok) {
+    process.exitCode = 2;
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
