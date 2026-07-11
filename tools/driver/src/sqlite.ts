@@ -94,3 +94,27 @@ export function civretroKeyStats(): CivretroKeyStats | null {
     handle?.close();
   }
 }
+
+export interface CivretroKeyRow {
+  key: string;
+  value: string;
+}
+
+// Bulk-read every civretro:* key + value in one query. Used by `validate` to
+// reconstruct session/turn/manifest state without an N+1 query per key.
+// Returns [] if the DB can't be opened (caller's own DB checks report that).
+export function listCivretroKeys(): CivretroKeyRow[] {
+  if (!existsSync(DB_PATH)) return [];
+  let handle: Database.Database | null = null;
+  try {
+    handle = new Database(DB_PATH, { readonly: true, fileMustExist: true });
+    const rows = handle
+      .prepare(`SELECT key, value FROM "Values" WHERE id = ? AND key LIKE 'civretro:%'`)
+      .all(ORIGIN) as CivretroKeyRow[];
+    return rows;
+  } catch {
+    return [];
+  } finally {
+    handle?.close();
+  }
+}

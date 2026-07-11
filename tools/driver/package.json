@@ -8,6 +8,7 @@
     "doctor": "tsx src/doctor.ts",
     "exit": "tsx src/exit.ts",
     "wipe": "tsx src/wipe.ts",
+    "validate": "tsx src/validate.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
