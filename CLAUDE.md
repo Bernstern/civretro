@@ -9,6 +9,7 @@ code and loads on demand (see "Where docs live" below).
 - **Harness** (`mod/civretro-harness/`) — dev mod; suppresses blocking screens + enables autoplay.
 - **Probe** (`mod/civretro-probe/`) — dev mod; one-shot dump of the game's JS/C++ API surface.
 - **Driver** (`tools/driver/`) — TypeScript CLI that drives Civ 7 over CDP so agents can run games headless.
+- **Viewer** (`viewer/`) — planned replay UI for captured games; currently an empty placeholder.
 
 ## Tracking
 - **Tasks**: https://app.notion.com/p/thenardog/3855fbc8ebdf800d8bf0e2fd69f4bd89?v=3855fbc8ebdf806db564000ca32fb546

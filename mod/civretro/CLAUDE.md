@@ -7,7 +7,7 @@ descriptor (`ShowInBrowser 1` — this is the one mod real users install).
 - Runtime rules in `.claude/rules/mods.md` apply (Coherent Gameface, age-boundary context reload,
   `base-standard` APIs are module exports not globals).
 - Output goes to the game's `LocalStorage.sqlite`; read it read-only via the driver's `sqlite.ts`
-  helpers or `tools/read_localstorage.py`. Never write to that DB from tooling.
+  helpers. Never write to that DB from tooling.
 - The recorder must stay safe for human single/multiplayer games — it does not depend on the harness or
   driver. Keep capture side-effect-free with respect to gameplay.
 

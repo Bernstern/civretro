@@ -28,7 +28,6 @@ with turns). The driver writes harness config to `localStorage`, hosts the game,
 and writes a per-run session manifest under the install's `ModUserData/civretro/`.
 
 ## After
-- Recorder output lands in the game's `LocalStorage.sqlite`; read it read-only via `sqlite.ts` helpers
-  or `tools/read_localstorage.py`.
+- Recorder output lands in the game's `LocalStorage.sqlite`; read it read-only via `sqlite.ts` helpers.
 - `pnpm exit` returns the game to the main menu; `pnpm wipe --force` clears civretro data +
   manifests (aborts if the game is still running).
