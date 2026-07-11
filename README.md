@@ -1,41 +1,19 @@
 # civretro
 
-Record and replay Civ 7 games. A background collector captures live game state each turn via the game's built-in Chrome DevTools Protocol endpoint (port 9444, always open in all retail builds — no user setup required); a viewer lets you scrub through the session after it ends.
+CivRetro is a combination of mods and tools for recording and replaying Civ 7 games for post-hoc analysis. It is currently work in progress.
 
 ## How it works
 
-Civ 7 runs its UI on Coherent Gameface and exposes a CDP WebSocket on port 9444. civretro connects to that endpoint during a game, queries `Game`, `Players`, and `GameplayMap` each turn, and writes a newline-delimited JSON snapshot file.
+Civilization 7 is a turn based strategy game. Each turn the "recorder" mod exports the current game state via the game's built in API and exports to a sqlite database.
 
-## Status
+## Development
 
-Active development. CDP collection confirmed working. All-AI autonomous game loop confirmed working: Begin screen suppression, age-transition screen suppression, and autonomous SP game control via the harness mod are all functional. Turn counting is contiguous across age boundaries: the recorder uses a globalTurn counter and age-aware session detection (civretro:forceNewSession + 90-second lastTs heuristic).
+The "harness" mod is a companion mod that suppresses the beginning of the game and the age transition screen. It also enables autoplay.
 
-## Project structure
+The "probe" mod is a companion mod that exports the game state to a file. It is used to debug the recorder mod.
 
-```
-src/civretro/        Python CDP collector (launcher, collector state machine, queries)
-tools/               Run scripts (run_game.py, run_harness.sh) and output traces/
-mod/civretro/        CivRetro Recorder mod — localStorage-based per-turn state export
-mod/civretro-harness/  AI Harness mod — suppresses Begin/Age screens, enables Autoplay (always-on when installed)
-mod/civretro-probe/  API Dump mod — one-shot global/prototype dump to Automation.log
-deploy-mod.sh        Sync all mods to Windows Civ 7 mods directory (WSL rsync)
-CLAUDE.md            Agent context — architecture quick-ref and link to living Notion notes
-```
+The "driver" tool is a command line tool designed for agents to be able to run the game autonomously. It is used to debug across the board.
 
-## Running the harness
+## Legal
 
-```sh
-# With Civ 7 running, from WSL project root:
-python tools/run_game.py --n-turns 20 --n-players 4
-
-# Or via wrapper:
-./tools/run_harness.sh
-```
-
-Enable `CivRetro Recorder` and `CivRetro AI Harness` in the Mods menu before starting. After any mod changes, copy the mod folder directly to `%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VII\Mods\` (or use the Write tool if running Claude Code) — `deploy-mod.sh` uses WSL rsync and does not work with Windows mount permissions.
-
-## Requirements
-
-- Civ 7 on Windows (Steam) with `-dev` launch flag for CDP access
-- Python 3.10+ in WSL for the collector
-- No AppOptions.txt changes needed — port 9444 is active in all retail builds
+This project is not affiliated with Firaxis Games or 2K Games. It is a personal project and is not intended to be used for any commercial purposes.

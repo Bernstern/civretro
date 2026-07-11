@@ -3,7 +3,7 @@
   <Properties>
     <Name>CivRetro API Probe</Name>
     <Version>1.0.0</Version>
-    <Description>Developer tool: dumps all accessible globals and C++ object APIs to Automation.log for offline analysis. Run once, examine the log, remove. Not for end users.</Description>
+    <Description>Developer tool: dumps all accessible globals and C++ object APIs to Automation.log for offline analysis.</Description>
     <Authors>civretro</Authors>
     <Package>Mod</Package>
     <AffectsSavedGames>0</AffectsSavedGames>
