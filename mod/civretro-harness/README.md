@@ -31,13 +31,29 @@ The harness calls `Autoplay.setActive(true)` as the **first statement of the IIF
 
 Coherent Gameface reloads the entire JS context at each age boundary, re-running this script from scratch. The eval-time call handles this automatically. In addition, hooks on `PostGameInitialization`, `GameStarted`, `AutoplayEnded`, and `GameAgeEnded` re-arm Autoplay to cover any edge cases where the context has reset before the IIFE runs.
 
+### The loading curtain needs a separate bypass
+
+Suppressing the `NOTIFICATION_ADVANCED_START` handler is not sufficient on its own. The `#loading-curtain`
+(from `load-screen-model.js`) hosts its own **Begin Game** button whose `handleGameStart()` calls
+`UI.notifyUIReady()` with no Autoplay check. So the harness also calls `UI.notifyUIReady()` itself in
+`engine.whenReady` when armed. It gates on the harness's own `autoplayArmed` JS flag rather than
+`Autoplay.isActive`, because the C++ Autoplay state may not reflect `setActive(true)` synchronously —
+reading it too early can miss the `notifyUIReady` call and leave the game stuck on the curtain.
+
 ### Why ContextManager monkey-patching does not work
 
 `ContextManager` is an ES module export in `base-standard`, not a global. It is not accessible from this scope and cannot be patched from here.
 
 ## Always-on
 
-The mod activates Autoplay unconditionally when installed and enabled in the Mods browser. There is no runtime opt-in guard - if you do not want it active, disable it in the Mods menu.
+The mod activates Autoplay unconditionally whenever it is present on disk. There is no runtime opt-in
+guard.
+
+**This corrupts human and multiplayer games** — force-activating Autoplay hijacks turn control and can
+break UI initialization (tooltips / SolidJS). Because the mod is hidden from the Mods browser
+(`ShowInBrowser 0`), you cannot simply toggle it off in-game. To return to normal play, **remove it from
+disk**: redeploy recorder-only with `bash deploy-mod.sh` (without `--harness`), which is why harness
+deployment is opt-in. Never leave the harness deployed for a game a human will play.
 
 ## Configuration (optional)
 
