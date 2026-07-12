@@ -60,9 +60,24 @@ interface SeriesReport {
 
 // A tracked numeric series is suspicious if every observed value is identical
 // across a long session — live game values are expected to move.
-function analyzeSeries(label: string, values: Array<number | null>, opts: { monotonic?: boolean } = {}): SeriesReport {
+//
+// `required` marks a series the recorder SHOULD always populate (techs,
+// civics): an all-null read across >= 10 turns for one of these is a capture
+// gap, not "field absent" — the recorder writes techs/civics every turn once
+// a player exists, so silence there is as suspicious as a static-0 series and
+// must not be hidden the same way an optional/absent field is.
+function analyzeSeries(
+  label: string,
+  values: Array<number | null>,
+  opts: { monotonic?: boolean; required?: boolean } = {},
+): SeriesReport {
   const present = values.filter((v): v is number => typeof v === "number");
-  if (present.length === 0) return { label, values, ok: true, note: "no data (field absent)" };
+  if (present.length === 0) {
+    if (opts.required && values.length >= 10) {
+      return { label, values, ok: false, note: "no data captured — field null/absent" };
+    }
+    return { label, values, ok: true, note: "no data (field absent)" };
+  }
 
   if (opts.monotonic) {
     for (let i = 1; i < present.length; i++) {
@@ -164,14 +179,14 @@ function main() {
 
   const reports: SeriesReport[] = [];
   for (const pid of [...playerIds].sort((a, b) => a - b)) {
-    const series = (label: string, pick: (p: SnapshotPlayer) => number | null, monotonic = false) => {
+    const series = (label: string, pick: (p: SnapshotPlayer) => number | null, monotonic = false, required = false) => {
       const values = turns.map((t) => {
         const p = (t.snap.players ?? []).find((x) => x.id === pid);
         if (!p) return null;
         const v = pick(p);
         return typeof v === "number" ? v : null;
       });
-      reports.push(analyzeSeries(`p${pid} ${label}`, values, { monotonic }));
+      reports.push(analyzeSeries(`p${pid} ${label}`, values, { monotonic, required }));
     };
     series("gold", (p) => p.gold ?? null);
     series("science/turn", (p) => p.yields?.["YIELD_SCIENCE"] ?? null);
@@ -179,8 +194,8 @@ function main() {
     series("cities", (p) => p.cities?.length ?? p.numCities ?? null);
     series("units", (p) => p.units?.length ?? null);
     series("pop(sum)", (p) => (p.cities ? p.cities.reduce((s, c) => s + (c.pop ?? 0), 0) : null));
-    series("techs", (p) => (Array.isArray(p.techs) ? p.techs.length : null), true);
-    series("civics", (p) => (Array.isArray(p.civics) ? p.civics.length : null), true);
+    series("techs", (p) => (Array.isArray(p.techs) ? p.techs.length : null), true, true);
+    series("civics", (p) => (Array.isArray(p.civics) ? p.civics.length : null), true, true);
     series("legacyScore", (p) => p.legacyScore ?? null, true);
   }
 
@@ -214,7 +229,9 @@ function main() {
   // 4. Series verdicts.
   console.log("\nSeries checks:");
   for (const r of reports) {
-    if (r.values.every((v) => v === null)) continue; // skip absent fields quietly
+    // Skip an absent-and-ok field quietly, but never hide a failing
+    // required series (all-null techs/civics) just because it's all null.
+    if (r.ok && r.values.every((v) => v === null)) continue;
     console.log(`  ${r.ok ? "✓" : "✗"} ${r.label.padEnd(20)} ${r.note}`);
   }
 

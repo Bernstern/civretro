@@ -32,20 +32,54 @@
 //    finalized here — it remains a candidate for rule 2, since observed may
 //    reveal it's actually a continuation of an earlier, separate game.
 //
+// OWNERSHIP GUARDS — apply to every attachment rule below (observed 2a/2b
+// AND temporal T1/T2), added after three live false-chains were observed in
+// the 2026-07-11 acceptance corpus (two runId-mismatched driver games glued
+// together across a backward age reading, and a human game glued onto a
+// driver game via an absent observed.lastAge). None of these guards can ever
+// reject same_run (rule 1 only groups sessions that already share a runId).
+//
+//   G1 runId disqualifier: never attach S to parent P when S.runId and
+//      P.runId are both non-null and differ. A null runId on either side
+//      stays eligible (a human session, or a driver run whose id failed to
+//      propagate, must still be able to chain).
+//
+//   G2 age-order guard (age_transition rules only — 2a and T1): the age
+//      change must be a strictly-forward one step in AGE_ORDER below. A
+//      backward or sideways reading, or an age hash AGE_ORDER doesn't know
+//      about, makes the rule ineligible (falls through) rather than treating
+//      any inequality as "a transition happened".
+//
+//   G3 observed.lastAge presence (2a only): observed.lastAge must be an
+//      actual number before it is compared to anything. A key-blind /
+//      heartbeat-shaped observed object can carry sessionId with lastAge
+//      simply absent; toObservedIndex (validate.ts) already preserves that
+//      absence as null, but stitch.ts must never let a null lastAge read as
+//      "the age changed" (null !== someAge is spuriously true).
+//
+// The known age progression, forward-only. Exported so tests can build
+// fixtures with real hashes instead of arbitrary placeholder numbers (an
+// unrecognized hash is deliberately ineligible for G2 — see isForwardAgeStep).
+export const AGE_ORDER = [2077444219, -610349106, 1907737892]; // Antiquity, Exploration, Modern
+// Source: Notion technical notes / third-age hash mapping (schema-level
+// Game.age hash sequence — not derived from any single session's data).
+
 // 2. For a remaining session S (null runId, or an "unmatched" runId) whose
 //    observed names an existing session P (observed.sessionId === P.id),
 //    attach S to P's game — UNLESS P already has an attached child via this
 //    rule, in which case the first-by-createdTs claimant wins and every other
 //    S naming P becomes an orphan (with a warning). Candidates are resolved
 //    in ascending createdTs order, which is exactly the tie-break order, so a
-//    single left-to-right pass is suffient. Two sub-cases, checked in order:
+//    single left-to-right pass is suffient. Two sub-cases, checked in order,
+//    both additionally gated by G1 (runId), and (a) further gated by G2/G3:
 //
-//    a. age_transition: S.age !== observed.lastAge (the age changed across
-//       the context reload) AND S.startGameTurn <= 3.
-//    b. load_resume: S.age === observed.lastAge AND S.startGameTurn > 2 AND
-//       S.startGameTurn <= (P's last recorded Game.turn + 1) — when P's last
-//       game-turn is known from its own snapshots — falling back to
-//       observed.totalTurns + 1 when it is not.
+//    a. age_transition: observed.lastAge is present (G3) AND the step
+//       observed.lastAge -> S.age is a strictly-forward AGE_ORDER step (G2)
+//       AND S.startGameTurn <= 3.
+//    b. load_resume: observed.lastAge is present AND S.age === observed.lastAge
+//       AND S.startGameTurn > 2 AND S.startGameTurn <= (P's last recorded
+//       Game.turn + 1) — when P's last game-turn is known from its own
+//       snapshots — falling back to observed.totalTurns + 1 when it is not.
 //
 //    A session whose observed names a P that doesn't exist in this dataset,
 //    or that matches neither (a) nor (b), falls through to the temporal
@@ -73,16 +107,17 @@
 //    T1 (age_transition, temporal): candidate P = the session with the
 //       greatest lastSnapshotTs such that P.lastSnapshotTs < S.createdTs
 //       AND (S.createdTs - P.lastSnapshotTs) <= 300000 (5 min) AND
-//       P.age !== S.age AND S.startGameTurn <= 3 AND P has no attached
-//       child yet → attach S to P's game, edge "age_transition_temporal".
-//       Ambiguity: if another candidate's lastSnapshotTs is within 10s of
-//       the winner's, a warning is emitted (attachment still goes to the
-//       latest — deterministic).
+//       runId(P, S) compatible (G1) AND the step P.age -> S.age is a
+//       strictly-forward AGE_ORDER step (G2) AND S.startGameTurn <= 3 AND
+//       P has no attached child yet → attach S to P's game, edge
+//       "age_transition_temporal". Ambiguity: if another candidate's
+//       lastSnapshotTs is within 10s of the winner's, a warning is emitted
+//       (attachment still goes to the latest — deterministic).
 //
 //    T2 (load_resume, temporal): candidate set = sessions P with
-//       P.age === S.age AND S.startGameTurn > 2 AND
-//       S.startGameTurn <= P.lastRecordedGameTurn + 1 AND
-//       P.lastSnapshotTs < S.createdTs AND P has no attached child. No
+//       runId(P, S) compatible (G1) AND P.age === S.age AND
+//       S.startGameTurn > 2 AND S.startGameTurn <= P.lastRecordedGameTurn + 1
+//       AND P.lastSnapshotTs < S.createdTs AND P has no attached child. No
 //       recency bound (a save can be loaded much later). Pick the P with
 //       the greatest lastSnapshotTs; if the top two candidates tie EXACTLY,
 //       attach to neither (S becomes an orphan, with a warning). Edge
@@ -183,6 +218,22 @@ function byCreatedTs(a: SessionFacts, b: SessionFacts): number {
   const aTs = a.meta === null ? 0 : a.meta.createdTs;
   const bTs = b.meta === null ? 0 : b.meta.createdTs;
   return aTs - bTs;
+}
+
+// G1 — runId disqualifier: a non-null runId on both sides that differs means
+// S and P are provably different runs; a null runId on either side carries
+// no ownership information, so it stays eligible. See header OWNERSHIP GUARDS.
+function runIdsCompatible(a: string | null, b: string | null): boolean {
+  return a === null || b === null || a === b;
+}
+
+// G2 — age-order guard: true iff pAge -> sAge is a strictly-forward one-step
+// transition in AGE_ORDER. An unknown hash on either side (indexOf === -1)
+// makes the rule ineligible. See header OWNERSHIP GUARDS.
+function isForwardAgeStep(pAge: number, sAge: number): boolean {
+  const pIdx = AGE_ORDER.indexOf(pAge);
+  const sIdx = AGE_ORDER.indexOf(sAge);
+  return pIdx >= 0 && sIdx >= 0 && sIdx === pIdx + 1;
 }
 
 export function stitchSessions(input: StitchInput): StitchResult {
@@ -312,12 +363,16 @@ export function stitchSessions(input: StitchInput): StitchResult {
     return out;
   }
 
-  // T1: temporal age transition — see header spec.
+  // T1: temporal age transition — see header spec. Gated by G1 (runId) and
+  // G2 (strictly-forward AGE_ORDER step) — a backward/sideways age reading
+  // or a runId mismatch makes a candidate ineligible, not just "different".
   function tryTemporalAgeTransition(s: SessionFacts, meta: SessionMetaV2): boolean {
     if (meta.startGameTurn > 3) return false;
-    const cands = temporalCandidates(s, meta, (_p, pMeta) => pMeta.age !== meta.age).filter(
-      (c) => meta.createdTs - c.ts <= TEMPORAL_AGE_WINDOW_MS,
-    );
+    const cands = temporalCandidates(
+      s,
+      meta,
+      (_p, pMeta) => runIdsCompatible(meta.runId, pMeta.runId) && isForwardAgeStep(pMeta.age, meta.age),
+    ).filter((c) => meta.createdTs - c.ts <= TEMPORAL_AGE_WINDOW_MS);
     const best = cands[0];
     if (best === undefined) return false;
     const runnerUp = cands[1];
@@ -331,11 +386,14 @@ export function stitchSessions(input: StitchInput): StitchResult {
     return true;
   }
 
-  // T2: temporal load resume — see header spec. Returns true when S was
-  // handled (attached OR deliberately orphaned on an exact tie).
+  // T2: temporal load resume — see header spec. Gated by G1 (runId); same-age
+  // equality here doesn't need G2 since no transition is claimed. Returns
+  // true when S was handled (attached OR deliberately orphaned on an exact
+  // tie).
   function tryTemporalLoadResume(s: SessionFacts, meta: SessionMetaV2): boolean {
     if (meta.startGameTurn <= 2) return false;
     const cands = temporalCandidates(s, meta, (p, pMeta) => {
+      if (!runIdsCompatible(meta.runId, pMeta.runId)) return false;
       if (pMeta.age !== meta.age) return false;
       if (p.lastRecordedGameTurn === null) return false;
       return meta.startGameTurn <= p.lastRecordedGameTurn + 1;
@@ -371,8 +429,20 @@ export function stitchSessions(input: StitchInput): StitchResult {
       if (parent === undefined) {
         rootWarning = `session ${s.sessionId}: observed names session ${parentId}, which does not exist in this dataset — treated as new root`;
       } else {
-        const ageChanged = meta.age !== observed.lastAge;
-        const isAgeTransition = ageChanged && meta.startGameTurn <= 3;
+        // G1: a parent with no meta at all carries no known runId — treat as
+        // compatible rather than blocking (parent.meta?.runId ?? null is
+        // itself null, and runIdsCompatible treats null as always eligible).
+        const runIdOk = runIdsCompatible(meta.runId, parent.meta?.runId ?? null);
+
+        // G3: observed.lastAge must be present (a number) before it's
+        // compared to anything — a heartbeat-shaped/key-blind observed
+        // object can carry sessionId with lastAge simply absent, and null
+        // must never read as "the age changed".
+        const lastAge = observed.lastAge;
+        // G2: age_transition requires a strictly-forward AGE_ORDER step.
+        const isAgeTransition =
+          lastAge !== null && isForwardAgeStep(lastAge, meta.age) && meta.startGameTurn <= 3 && runIdOk;
+        const sameAge = lastAge !== null && lastAge === meta.age;
 
         const upperBound =
           parent.lastRecordedGameTurn !== null
@@ -381,7 +451,7 @@ export function stitchSessions(input: StitchInput): StitchResult {
               ? observed.totalTurns + 1
               : null;
         const isLoadResume =
-          !ageChanged && meta.startGameTurn > 2 && upperBound !== null && meta.startGameTurn <= upperBound;
+          sameAge && meta.startGameTurn > 2 && upperBound !== null && meta.startGameTurn <= upperBound && runIdOk;
 
         if (isAgeTransition) {
           attach(s, parentId, "age_transition");
@@ -391,10 +461,10 @@ export function stitchSessions(input: StitchInput): StitchResult {
           attach(s, parentId, "load_resume");
           continue;
         }
-        if (!ageChanged && meta.startGameTurn <= 2) {
+        if (sameAge && meta.startGameTurn <= 2) {
           // Known limitation — see header comment.
           rootWarning = `session ${s.sessionId}: same age as observed session ${parentId} and startGameTurn <= 2 — indistinguishable from a fresh game (known limitation), treated as new root`;
-        } else if (!ageChanged && meta.startGameTurn > 2 && upperBound === null) {
+        } else if (sameAge && meta.startGameTurn > 2 && upperBound === null) {
           rootWarning = `session ${s.sessionId}: observed session ${parentId} has no known last turn — cannot evaluate load_resume bound, treated as new root`;
         }
       }
