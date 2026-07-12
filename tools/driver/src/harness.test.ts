@@ -185,7 +185,7 @@ describe("arm() at eval time", () => {
     const deps = makeDeps(
       {},
       {
-        "civretro:config": JSON.stringify({ turns: 0, runId: "run1" }),
+        "civretro:config": config(0),
       },
     );
     createHarness(deps);
@@ -351,7 +351,7 @@ describe("TurnEnd counter", () => {
     const deps = makeDeps(
       {},
       {
-        "civretro:config": JSON.stringify({ turns: 0, runId: "run1" }),
+        "civretro:config": config(0),
       },
     );
     createHarness(deps);
@@ -615,12 +615,15 @@ describe("game_over payload", () => {
     expect(typeof go.ts).toBe("number");
   });
 
-  it("runId is null when config has no runId", () => {
+  it("runId is null when config's runId is empty", () => {
     const deps = makeDeps(
       { Game: { turn: 1 } },
       {
-        // Explicitly omit runId from config to test the null branch.
-        "civretro:config": JSON.stringify({ turns: 1, observeAs: -1, returnAs: 0 }),
+        // runId must be typed string to pass isDriverConfig's shape gate
+        // (an absent runId now leaves the harness passive — see the
+        // "driver-config shape gate" describe block below), but an empty
+        // string still exercises writeGameOver's `c.runId || null` fallback.
+        "civretro:config": JSON.stringify({ turns: 1, observeAs: -1, returnAs: 0, runId: "" }),
       },
     );
     createHarness(deps);
@@ -724,7 +727,7 @@ describe("failsafe turn cap", () => {
 
   it("disarmed when config.turns is 0: no failsafe regardless of TurnEnd count", () => {
     const deps = makeDeps({
-      localStorage: makeDeadStateLocalStorage({ "civretro:config": JSON.stringify({ turns: 0, runId: "run1" }) }),
+      localStorage: makeDeadStateLocalStorage({ "civretro:config": config(0) }),
     });
     createHarness(deps);
 
@@ -774,5 +777,109 @@ describe("failsafe turn cap", () => {
 
     deps.engine.trigger("TurnEnd"); // 19th: exceeds 8 + 10
     expect(gameOver(deps)).toMatchObject({ reason: "failsafe_cap" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Driver-config shape gate (F13) — isDriverConfig() is evaluated exactly
+// once at eval time and gates EVERYTHING: arm(), every engine.on() hook, and
+// the whenReady begin-screen bypass. Only a well-shaped driver config
+// ({turns, observeAs, returnAs, runId} all typed) arms the harness. Any
+// other shape — absent, null, partial, or a same-key-space blob written by a
+// different feature (harness_state, a driver heartbeat) — must leave the
+// harness fully passive for the whole context, because Gameface's key-blind
+// localStorage.getItem can hand back any of those shapes when
+// civretro:config was never written (human games). See the "Human-game
+// guard (F13)" comment in autoplay-harness.js.
+// ---------------------------------------------------------------------------
+
+describe("driver-config shape gate (F13)", () => {
+  it("well-shaped config arms: setActive called, notifyUIReady fires, armed log line", async () => {
+    const deps = makeDeps({}, { "civretro:config": config(10) });
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).toHaveBeenCalledWith(true);
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:armed");
+
+    deps.engine.resolveReady();
+    await deps.engine.whenReady;
+    expect(deps.UI.notifyUIReady).toHaveBeenCalledOnce();
+  });
+
+  it("heartbeat-shaped config ({sessionId, globalTurn, ts}) stays fully passive", async () => {
+    const deps = makeDeps(
+      {},
+      { "civretro:config": JSON.stringify({ sessionId: "abc", globalTurn: 42, ts: Date.now() }) },
+    );
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:passive (no driver config)");
+
+    deps.engine.resolveReady();
+    await deps.engine.whenReady;
+    expect(deps.UI.notifyUIReady).not.toHaveBeenCalled();
+
+    // No game_over on AutoplayEnded, even though Autoplay.isActive is false.
+    deps.engine.trigger("AutoplayEnded");
+    expect(gameOver(deps)).toBeNull();
+
+    // No failsafe on TurnEnd floods — the failsafe hook was never registered.
+    for (let i = 0; i < 200; i++) deps.engine.trigger("TurnEnd");
+    expect(gameOver(deps)).toBeNull();
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+  });
+
+  it("harness_state-shaped config ({runId, turnsPlayed}) stays fully passive", () => {
+    const deps = makeDeps({}, { "civretro:config": JSON.stringify({ runId: "run1", turnsPlayed: 3 }) });
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:passive (no driver config)");
+
+    for (let i = 0; i < 50; i++) deps.engine.trigger("TurnEnd");
+    expect(gameOver(deps)).toBeNull();
+  });
+
+  it("absent config: stays fully passive", () => {
+    const deps = makeDeps({}, {});
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:passive (no driver config)");
+  });
+
+  it("null config (civretro:config literally 'null'): stays fully passive", () => {
+    const deps = makeDeps({}, { "civretro:config": "null" });
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:passive (no driver config)");
+  });
+
+  it("partial config ({turns: 10} only, missing observeAs/returnAs/runId): stays fully passive", () => {
+    const deps = makeDeps({}, { "civretro:config": JSON.stringify({ turns: 10 }) });
+    createHarness(deps);
+
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(deps.Automation.log).toHaveBeenCalledWith("CIVRETRO:harness:passive (no driver config)");
+  });
+
+  it("passive mode logs the passive line exactly once, and no hooks fire on later events", () => {
+    const deps = makeDeps({}, {});
+    createHarness(deps);
+
+    const passiveLogsAt = () =>
+      deps.Automation.log.mock.calls.filter(([msg]) => msg === "CIVRETRO:harness:passive (no driver config)");
+    expect(passiveLogsAt()).toHaveLength(1);
+
+    deps.engine.trigger("PostGameInitialization");
+    deps.engine.trigger("GameAgeEnded");
+    deps.engine.trigger("TurnEnd");
+    deps.engine.trigger("AutoplayEnded");
+
+    expect(passiveLogsAt()).toHaveLength(1);
+    expect(deps.Autoplay.setActive).not.toHaveBeenCalled();
+    expect(gameOver(deps)).toBeNull();
   });
 });

@@ -25,11 +25,14 @@ The harness exploits this: if `Autoplay` is already active when those handlers f
 
 ### Eval-time activation
 
-The harness calls `Autoplay.setActive(true)` as the **first statement of the IIFE**, synchronously at module eval time - before any Coherent Gameface notification handler has a chance to run. This is the primary mechanism.
+`createHarness(deps)` calls `Autoplay.setActive(true)` (inside `arm()`) synchronously at module eval
+time — before any Coherent Gameface notification handler has a chance to run. This is the primary
+mechanism. As of the human-game guard (below), this only happens if the driver-config shape gate passes;
+otherwise `arm()` (and everything else) is never called at all.
 
 ### Belt-and-suspenders event hooks
 
-Coherent Gameface reloads the entire JS context at each age boundary, re-running this script from scratch. The eval-time call handles this automatically. In addition, hooks on `PostGameInitialization`, `GameStarted`, `AutoplayEnded`, and `GameAgeEnded` re-arm Autoplay to cover any edge cases where the context has reset before the IIFE runs.
+Coherent Gameface reloads the entire JS context at each age boundary, re-running this script from scratch. The eval-time call handles this automatically. In addition, hooks on `PostGameInitialization` and `GameAgeEnded` re-arm Autoplay to cover any edge cases where the context has reset before eval-time `arm()` runs. These hooks are only registered when the driver-config shape gate passes (see below); in a passive context none of them exist.
 
 ### The loading curtain needs a separate bypass
 
@@ -44,27 +47,66 @@ reading it too early can miss the `notifyUIReady` call and leave the game stuck 
 
 `ContextManager` is an ES module export in `base-standard`, not a global. It is not accessible from this scope and cannot be patched from here.
 
-## Always-on
+## Human-game guard (F13)
 
-The mod activates Autoplay unconditionally whenever it is present on disk. There is no runtime opt-in
-guard.
+Earlier versions activated Autoplay unconditionally whenever the mod was present on disk, with no
+runtime opt-in guard — deploying it (even accidentally, or leaving it deployed after a drive run) was
+enough to hijack a human's game. A prior fix (commit `a1627cc`) added a guard that checked
+`Players.getAliveMajorIds()` for a human seat, but that guard was silently dropped during a later
+rewrite (commit `6493ce9`) and never reinstated. The gap was live long enough that it hit a real human
+game: the harness read `localStorage.getItem('civretro:config')`, got back garbage (see below), and
+armed Autoplay anyway — hijacking turn control and, as a downstream effect, causing the recorder to
+capture the human seat's `isHuman` flag as `false` in that game's replay data.
 
-**This corrupts human and multiplayer games** — force-activating Autoplay hijacks turn control and can
-break UI initialization (tooltips / SolidJS). Because the mod is hidden from the Mods browser
-(`ShowInBrowser 0`), you cannot simply toggle it off in-game. To return to normal play, **remove it from
-disk**: redeploy recorder-only with `bash deploy-mod.sh` (without `--harness`), which is why harness
-deployment is opt-in. Never leave the harness deployed for a game a human will play.
+**Root cause**: `localStorage.getItem` in Gameface is **key-blind** — for *any* requested key it returns
+the value of whichever key happens to sort alphabetically first in the context's cache, even keys never
+written and even the *correct* key read in a different context (see `.claude/rules/mods.md`). The
+harness's `civretro:config` read only resolves correctly in driver games because the driver writes
+`civretro:config` before anything else, so it sorts first. In a human game, `civretro:config` was never
+written, so the read returned whatever else was alphabetically first — observed as a heartbeat-shaped
+blob (`{sessionId, globalTurn, ts}`) — and the old code treated that as if it were a real (if empty)
+config and armed anyway.
 
-## Configuration (optional)
+**The fix**: the harness now gates arming on `isDriverConfig(c)`, evaluated exactly **once** at eval
+time — never re-derived mid-context — checking that the read yields a well-shaped driver config:
+`typeof turns === "number" && typeof observeAs === "number" && typeof returnAs === "number" && typeof
+runId === "string"`. Anything else (absent, `null`, a partial config, a `harness_state`-shaped blob, a
+heartbeat) leaves the harness **fully passive for the whole context**: no `Autoplay.setActive`, no
+`notifyUIReady` begin-screen suppression, no turn counting, no `civretro:game_over` writes, no failsafe.
+One log line records which branch was taken: `CIVRETRO:harness:armed` or
+`CIVRETRO:harness:passive (no driver config)`.
 
-Config is read from `localStorage` key `civretro:config` (written by the launcher before game launch) or from `window.__civretro` as a CDP-injected fallback. All fields are optional - the mod activates Autoplay regardless.
+Because the mod is hidden from the Mods browser (`ShowInBrowser 0`), you cannot toggle it off in-game
+even with this gate in place — deploying it still puts *some* code in every game's context. To fully
+return to normal play, still **remove it from disk**: redeploy recorder-only with `bash deploy-mod.sh`
+(without `--harness`), which is why harness deployment remains opt-in. Never leave the harness deployed
+for a game a human will play; treat the shape gate as a backstop, not a reason to relax that discipline.
+
+**Residual risk (documented, not solved)**: the shape gate is sound against the observed failure mode
+(no `civretro:config` written → garbage shape → passive) because driver games always write
+`civretro:config` first, so it wins the alphabetical-first race. But it does **not** protect against a
+*stale, well-shaped* config surviving in a hydrated context cache and reaching a human game's context —
+e.g. if a prior driver run's `civretro:config` were still present and still sorted first when a human
+game starts in the same LocalStorage lineage. Today this is mitigated only by the coordination layer
+(the driver/deploy flow scrubbing driver state between runs) and by the pending task to have the driver
+delete `civretro:config` at run end. Until that lands, don't treat the shape gate as a substitute for
+keeping the harness undeployed outside of driven runs.
+
+## Configuration
+
+Config is read from `localStorage` key `civretro:config` (written by the driver before game launch) or
+from `window.__civretro` as a CDP-injected fallback. Unlike earlier versions, the schema below is no
+longer "optional" in the sense of being ignored — **all four fields must be present and correctly typed**
+for the harness to arm at all (see the human-game guard above). A config missing any field, or with a
+field of the wrong type, is treated as "no config" and the harness stays passive.
 
 ```js
-// civretro:config / window.__civretro schema:
+// civretro:config / window.__civretro schema — all fields required to arm:
 {
-  turns:     20,    // 0 or absent = unlimited
-  observeAs: -1,    // -1 = no camera follow; 1000 = full-vision observer
-  returnAs:  0,     // player to return control to when autoplay ends
+  turns:     20,      // number. 0 = unlimited (still arms; no turn-limit tracking)
+  observeAs: -1,      // number. -1 = no camera follow; 1000 = full-vision observer
+  returnAs:  0,       // number. player to return control to when autoplay ends
+  runId:     "abc123" // string. guards against stale harness_state from a prior run
 }
 ```
 

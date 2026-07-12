@@ -43,6 +43,27 @@
 //   In tests, mocks are injected. The guard at the bottom auto-initialises
 //   in game context (typeof module === 'undefined') and exports for Node.js.
 //
+// Human-game guard (F13):
+//   localStorage.getItem is KEY-BLIND in Gameface — ANY key read returns the
+//   value of the alphabetically-first key present in the context's cache
+//   (see .claude/rules/mods.md). The harness's cfg() read of civretro:config
+//   only resolves correctly in driver games because the driver writes that
+//   key first, so it sorts first. In a human game civretro:config was never
+//   written, so getItem handed back whatever else happened to be
+//   alphabetically first (observed: a heartbeat-shaped blob), and the old
+//   code armed Autoplay anyway — an earlier guard here that checked
+//   Players.getAliveMajorIds() for a human seat (commit a1627cc) was lost in
+//   a later rewrite (commit 6493ce9) and never replaced.
+//
+//   The fix: isDriverConfig() below is evaluated exactly once at eval time
+//   and gates EVERYTHING — arm(), all engine.on() hooks, and the whenReady
+//   begin-screen bypass. Only a well-shaped driver config (typed turns,
+//   observeAs, returnAs, runId) arms the harness; anything else (absent,
+//   partial, or a same-shaped-but-wrong blob like harness_state or a
+//   heartbeat) leaves the whole context fully passive. See README.md for the
+//   documented residual risk (a stale well-shaped config reaching a human
+//   game's context) this does not solve.
+//
 // Enable in Mods browser for automated runs; disable to return to normal play.
 
 function createHarness(deps) {
@@ -77,6 +98,33 @@ function createHarness(deps) {
 
     function setHarnessState(s) {
         try { ls.setItem('civretro:harness_state', JSON.stringify(s)); } catch (e) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // Arming gate — see "Human-game guard (F13)" note above. A well-shaped
+    // driver config is the ONLY thing that arms the harness. This is
+    // evaluated once, here, at eval time; nothing below re-derives it from a
+    // fresh cfg() read, so a config that changes shape mid-context (it never
+    // should) cannot flip the harness from passive to armed or back.
+    // -------------------------------------------------------------------------
+
+    function isDriverConfig(c) {
+        return !!c && typeof c === 'object'
+            && typeof c.turns === 'number'
+            && typeof c.observeAs === 'number'
+            && typeof c.returnAs === 'number'
+            && typeof c.runId === 'string';
+    }
+
+    var armed = isDriverConfig(cfg());
+    Automation.log(armed ? 'CIVRETRO:harness:armed' : 'CIVRETRO:harness:passive (no driver config)');
+
+    if (!armed) {
+        // Fully passive: no Autoplay activation, no notifyUIReady begin-screen
+        // suppression, no turn counting, no game_over writes, no failsafe.
+        // Registering none of the below is what makes this a no-op for the
+        // rest of the context's lifetime — see F13 note above.
+        return;
     }
 
     // -------------------------------------------------------------------------
