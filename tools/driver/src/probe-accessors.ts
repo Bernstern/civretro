@@ -1,10 +1,15 @@
-// probe-accessors.ts — one-shot live-engine probe for three recorder capture
-// gaps (F6/F7/F11): p.LegacyPaths.getScore() always 0, p.Civics.getResearched()
-// always null (while p.Techs.getResearched() works), c.BuildQueue's current-
-// production key silently dropped from JSON. Connects a FRESH CDP socket
-// (must not disturb a driver-owned socket mid-run) and read-only-enumerates
-// the live objects: member names, prototype chain, typeof, and — for the
-// zero-arg getters that look relevant — actual returned values/shapes.
+// probe-accessors.ts — one-shot live-engine probe for recorder capture gaps.
+// Original sections (F6/F7/F11): p.LegacyPaths.getScore() always 0,
+// p.Civics.getResearched() always null (while p.Techs.getResearched() works),
+// c.BuildQueue's current-production key silently dropped from JSON.
+// Extended sections (UI-readiness audit, 4 gaps): city displayName via
+// Locale.compose, civName/civAdjective resolved accessors, BuildQueue
+// getProductionTypeName()/getOrderTypeName() signatures + getQueue() entry
+// shape, and unit object id-candidate enumeration. Connects a FRESH CDP
+// socket (must not disturb a driver-owned socket mid-run) and
+// read-only-enumerates the live objects: member names, prototype chain,
+// typeof, and — for the zero-arg getters that look relevant — actual
+// returned values/shapes.
 //
 // This never mutates game state: every eval is enumeration (Object.keys /
 // getOwnPropertyNames / getPrototypeOf) or a zero-arg getter call.
@@ -298,6 +303,129 @@ async function main() {
     if (setup.localId !== null) {
       results["Stats"] = await probe(cdp, `Players.get(${setup.localId}).Stats`, ["numCities", "getNetYield"]);
     }
+
+    // =========================================================================
+    // UI-readiness audit — four capture gaps (city displayName, civ names,
+    // production queue projection, stable unit id).
+    // =========================================================================
+
+    // --- Gap 1: city names are loc keys — verify Locale.compose resolves them,
+    // same pattern already used for leaderName in recorder.js. ---
+    if (setup.cityCount > 0) {
+      const cityNameJs = `(function(){
+        try {
+          var c = Players.get(${setup.pid}).Cities.getCities()[0];
+          var out = { rawName: c.name };
+          try { out.composed = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(c.name) : "NO_LOCALE_COMPOSE"; }
+          catch (e) { out.composedError = e.message; }
+          return JSON.stringify(out);
+        } catch (e) { return JSON.stringify({ error: e.message }); }
+      })()`;
+      results["cityDisplayName"] = JSON.parse(await cdp.eval<string>(cityNameJs, 8000));
+    } else {
+      results["cityDisplayName"] = { skipped: "player has 0 cities" };
+    }
+
+    // --- Gap 2: civType is a raw hash — probe actual string values for
+    // civilizationFullName / civilizationName / civilizationAdjective (already
+    // confirmed present as properties via playerTopLevel above). ---
+    const civNameJs = `(function(){
+      var p = Players.get(${setup.pid});
+      var out = {};
+      try { out.civilizationType = p.civilizationType; } catch (e) { out.civilizationTypeError = e.message; }
+      try { out.civilizationFullName = p.civilizationFullName; } catch (e) { out.civilizationFullNameError = e.message; }
+      try { out.civilizationName = p.civilizationName; } catch (e) { out.civilizationNameError = e.message; }
+      try { out.civilizationAdjective = p.civilizationAdjective; } catch (e) { out.civilizationAdjectiveError = e.message; }
+      try {
+        out.civilizationFullNameComposed = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(p.civilizationFullName) : "NO_LOCALE_COMPOSE";
+      } catch (e) { out.civilizationFullNameComposedError = e.message; }
+      try {
+        out.civilizationNameComposed = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(p.civilizationName) : "NO_LOCALE_COMPOSE";
+      } catch (e) { out.civilizationNameComposedError = e.message; }
+      try {
+        out.civilizationAdjectiveComposed = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(p.civilizationAdjective) : "NO_LOCALE_COMPOSE";
+      } catch (e) { out.civilizationAdjectiveComposedError = e.message; }
+      return JSON.stringify(out);
+    })()`;
+    results["civNames"] = JSON.parse(await cdp.eval<string>(civNameJs, 8000));
+
+    // --- Gap 3: production — probe getProductionTypeName()/getOrderTypeName()
+    // signatures (zero-arg vs hash-arg) and a richer getQueue() entry shape. ---
+    if (setup.cityCount > 0) {
+      const productionJs = `(function(){
+        var c = Players.get(${setup.pid}).Cities.getCities()[0];
+        var bq = c.BuildQueue;
+        var out = {};
+        try { out.currentProductionTypeHash = bq.currentProductionTypeHash; } catch (e) { out.currentProductionTypeHashError = e.message; }
+        // zero-arg call
+        try { out.getProductionTypeNameZeroArg = bq.getProductionTypeName(); } catch (e) { out.getProductionTypeNameZeroArgError = e.message; }
+        // hash-arg call, using the current production hash
+        try { out.getProductionTypeNameHashArg = bq.getProductionTypeName(bq.currentProductionTypeHash); } catch (e) { out.getProductionTypeNameHashArgError = e.message; }
+        try {
+          out.getProductionTypeNameHashArgComposed = (typeof Locale !== "undefined" && Locale.compose)
+            ? Locale.compose(bq.getProductionTypeName(bq.currentProductionTypeHash)) : "NO_LOCALE_COMPOSE";
+        } catch (e) { out.getProductionTypeNameHashArgComposedError = e.message; }
+        var q = [];
+        try { q = bq.getQueue(); } catch (e) { out.getQueueError = e.message; }
+        out.queueLength = q ? q.length : 0;
+        if (q && q.length > 0) {
+          var entry = q[0];
+          out.firstEntryKeys = Object.keys(entry);
+          try { out.getOrderTypeNameZeroArg = bq.getOrderTypeName(); } catch (e) { out.getOrderTypeNameZeroArgError = e.message; }
+          try { out.getOrderTypeNameArg = bq.getOrderTypeName(entry.orderType); } catch (e) { out.getOrderTypeNameArgError = e.message; }
+          try { out.getProductionTypeNameEntryArg = bq.getProductionTypeName(entry.type); } catch (e) { out.getProductionTypeNameEntryArgError = e.message; }
+          try { out.getTurnsLeftZeroArg = bq.getTurnsLeft(); } catch (e) { out.getTurnsLeftZeroArgError = e.message; }
+          try { out.getTurnsLeftInstanceIdArg = bq.getTurnsLeft(entry.instance ? entry.instance.id : undefined); } catch (e) { out.getTurnsLeftInstanceIdArgError = e.message; }
+          try { out.currentTurnsLeftProp = bq.currentTurnsLeft; } catch (e) { out.currentTurnsLeftPropError = e.message; }
+        }
+        return JSON.stringify(out);
+      })()`;
+      results["productionProbe"] = JSON.parse(await cdp.eval<string>(productionJs, 8000));
+    } else {
+      results["productionProbe"] = { skipped: "player has 0 cities" };
+    }
+
+    // --- Gap 4: units have no stable identity — enumerate a live unit's own
+    // properties + prototype chain, looking for id/localId/instanceId. Unit
+    // ids may be composite objects (owner/id/type), same shape as
+    // BuildQueue getQueue() entries' `instance` field — check for that too. ---
+    const unitIdJs = `(function(){
+      var p = Players.get(${setup.pid});
+      var out = { hasUnitsLib: !!p.Units };
+      try {
+        var us = p.Units ? p.Units.getUnits() : [];
+        out.unitCount = us.length;
+        if (us.length > 0) {
+          var u = us[0];
+          var candidateNames = ["id", "localId", "instanceId", "unitId", "Id"];
+          out.candidates = {};
+          for (var i = 0; i < candidateNames.length; i++) {
+            var n = candidateNames[i];
+            try { out.candidates[n] = (n in u) ? JSON.stringify(u[n]) : "ABSENT"; } catch (e) { out.candidates[n] = "THREW:" + e.message; }
+          }
+          // Own + prototype-chain member enumeration (names + typeof only).
+          var members = {};
+          var obj = u, depth = 0;
+          while (obj && depth < 6) {
+            var names = Object.getOwnPropertyNames(obj);
+            for (var j = 0; j < names.length; j++) {
+              var nm = names[j];
+              if (members[nm] !== undefined) continue;
+              var t = "unknown";
+              try { t = typeof u[nm]; } catch (e) { t = "THREW"; }
+              members[nm] = { typeofValue: t, foundAtDepth: depth };
+            }
+            obj = Object.getPrototypeOf(obj);
+            depth++;
+          }
+          out.members = members;
+          out.typeName = u.typeName;
+          out.owner = u.owner;
+        }
+      } catch (e) { out.error = e.message; }
+      return JSON.stringify(out);
+    })()`;
+    results["unitIdProbe"] = JSON.parse(await cdp.eval<string>(unitIdJs, 8000));
 
     console.log(JSON.stringify(results, null, 2));
     writeFileSync(OUT_PATH, JSON.stringify(results, null, 2) + "\n");

@@ -1,14 +1,14 @@
 {
   "setup": {
     "pid": 0,
-    "cityCount": 6,
+    "cityCount": 2,
     "localId": -1,
     "aliveIds": [
       0,
       1
     ]
   },
-  "ts": "2026-07-12T04:55:23.246Z",
+  "ts": "2026-07-12T16:31:21.904Z",
   "LegacyPaths": {
     "exists": true,
     "prototypeChain": [
@@ -173,65 +173,44 @@
         "kind": "method",
         "value": [
           {
-            "type": -1580632053,
+            "type": 510800721,
             "state": 5,
             "progress": 0,
             "depth": 1,
             "maxDepth": 1
           },
           {
-            "type": 1162661737,
+            "type": -1337354115,
             "state": 5,
             "progress": 0,
             "depth": 1,
             "maxDepth": 1
           },
           {
-            "type": -765462658,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 830133337,
-            "state": 4,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 2
-          },
-          {
-            "type": 925798852,
-            "state": 4,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 2
-          },
-          {
-            "type": -2090913091,
-            "state": 4,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 2
-          },
-          {
-            "type": 563798888,
+            "type": 217461139,
             "state": 2,
             "progress": 0,
             "depth": 0,
-            "maxDepth": 2
+            "maxDepth": 1
           },
           {
-            "type": 903868080,
-            "state": 4,
+            "type": -1558948215,
+            "state": 5,
             "progress": 0,
             "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1203011039,
+            "state": 5,
+            "progress": 0,
+            "depth": 2,
             "maxDepth": 2
           },
           {
-            "type": -1413235681,
+            "type": -249434509,
             "state": 3,
-            "progress": 130,
+            "progress": 25,
             "depth": 0,
             "maxDepth": 2
           }
@@ -455,115 +434,45 @@
         "kind": "method",
         "value": [
           {
-            "type": 1004875647,
+            "type": -420583012,
             "state": 5,
             "progress": 0,
             "depth": 1,
             "maxDepth": 1
           },
           {
-            "type": 999075254,
-            "state": 5,
+            "type": 1301158071,
+            "state": 2,
             "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": -1317142466,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 1749009595,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 1564838544,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 571325483,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": -777278349,
-            "state": 5,
-            "progress": 0,
-            "depth": 2,
+            "depth": 0,
             "maxDepth": 2
           },
           {
-            "type": -591189370,
-            "state": 5,
+            "type": -1957642538,
+            "state": 2,
             "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 1093208154,
-            "state": 5,
-            "progress": 0,
-            "depth": 2,
+            "depth": 0,
             "maxDepth": 2
           },
           {
-            "type": 1404573121,
-            "state": 5,
+            "type": -1367430521,
+            "state": 2,
             "progress": 0,
-            "depth": 1,
+            "depth": 0,
             "maxDepth": 1
           },
           {
-            "type": 176430341,
-            "state": 5,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 1
-          },
-          {
-            "type": 1878136087,
-            "state": 5,
-            "progress": 0,
-            "depth": 2,
-            "maxDepth": 2
-          },
-          {
-            "type": -600187916,
-            "state": 4,
-            "progress": 0,
-            "depth": 1,
-            "maxDepth": 2
-          },
-          {
-            "type": 669562504,
+            "type": -472454118,
             "state": 3,
-            "progress": 864,
+            "progress": 60,
             "depth": 0,
-            "maxDepth": 2
+            "maxDepth": 1
           },
           {
-            "type": 993865621,
-            "state": 2,
+            "type": -1643534629,
+            "state": 5,
             "progress": 0,
-            "depth": 0,
-            "maxDepth": 2
-          },
-          {
-            "type": -924684468,
-            "state": 2,
-            "progress": 0,
-            "depth": 0,
+            "depth": 1,
             "maxDepth": 1
           }
         ]
@@ -583,7 +492,7 @@
       "getNumCivicsUnlocked": {
         "present": true,
         "kind": "method",
-        "value": 16
+        "value": 2
       },
       "getTreeType": {
         "present": false
@@ -743,7 +652,7 @@
       "currentProductionTypeHash": {
         "present": true,
         "kind": "property",
-        "value": -764771404
+        "value": -373982416
       },
       "CurrentProductionTypeHash": {
         "present": false
@@ -756,22 +665,22 @@
         "kind": "method",
         "value": [
           {
-            "orderType": 2,
-            "kind": -1504597204,
-            "type": -764771404,
+            "orderType": 0,
+            "kind": 366026264,
+            "type": -373982416,
             "modifiers": 0,
             "location": {
-              "x": 45,
-              "y": 8
+              "x": -9999,
+              "y": -9999
             },
             "instance": {
-              "owner": 0,
-              "id": 262147,
-              "type": 2
+              "owner": -1,
+              "id": -1,
+              "type": 0
             },
-            "constructibleType": -764771404,
+            "constructibleType": -1,
             "projectType": -1,
-            "unitType": -1
+            "unitType": -373982416
           }
         ]
       },
@@ -794,7 +703,7 @@
       }
     }
   },
-  "BuildQueue_getQueue_raw": "{\"value\":[{\"orderType\":2,\"kind\":-1504597204,\"type\":-764771404,\"modifiers\":0,\"location\":{\"x\":45,\"y\":8},\"instance\":{\"owner\":0,\"id\":262147,\"type\":2},\"constructibleType\":-764771404,\"projectType\":-1,\"unitType\":-1}]}",
+  "BuildQueue_getQueue_raw": "{\"value\":[{\"orderType\":0,\"kind\":366026264,\"type\":-373982416,\"modifiers\":0,\"location\":{\"x\":-9999,\"y\":-9999},\"instance\":{\"owner\":-1,\"id\":-1,\"type\":0},\"constructibleType\":-1,\"projectType\":-1,\"unitType\":-373982416}]}",
   "playerTopLevel": {
     "allTopLevelNames": [
       "Workers",
@@ -1024,5 +933,369 @@
   "Stats": {
     "exists": false,
     "error": "Cannot read properties of null (reading 'Stats')"
+  },
+  "cityDisplayName": {
+    "rawName": "LOC_CITY_NAME_ABBASID1",
+    "composed": "Baghdād"
+  },
+  "civNames": {
+    "civilizationType": 125352635,
+    "civilizationFullName": "LOC_CIVILIZATION_ABBASID_FULLNAME",
+    "civilizationName": "LOC_CIVILIZATION_ABBASID_NAME",
+    "civilizationAdjective": "LOC_CIVILIZATION_ABBASID_ADJECTIVE",
+    "civilizationFullNameComposed": "Abbasid Empire",
+    "civilizationNameComposed": "Abbasid",
+    "civilizationAdjectiveComposed": "Abbasid"
+  },
+  "productionProbe": {
+    "currentProductionTypeHash": -373982416,
+    "getProductionTypeNameZeroArg": "UNKNOWN",
+    "getProductionTypeNameHashArg": "UNIT_WARRIOR",
+    "getProductionTypeNameHashArgComposed": "UNIT_WARRIOR",
+    "queueLength": 1,
+    "firstEntryKeys": [
+      "orderType",
+      "kind",
+      "type",
+      "modifiers",
+      "location",
+      "instance",
+      "constructibleType",
+      "projectType",
+      "unitType"
+    ],
+    "getOrderTypeNameZeroArg": "TRAIN",
+    "getOrderTypeNameArg": "TRAIN",
+    "getProductionTypeNameEntryArg": "UNIT_WARRIOR",
+    "getTurnsLeftZeroArg": -1,
+    "getTurnsLeftInstanceIdArg": -1,
+    "currentTurnsLeftProp": 1
+  },
+  "unitIdProbe": {
+    "hasUnitsLib": true,
+    "unitCount": 3,
+    "candidates": {
+      "id": "{\"owner\":0,\"id\":131072,\"type\":26}",
+      "localId": "131072",
+      "instanceId": "ABSENT",
+      "unitId": "ABSENT",
+      "Id": "ABSENT"
+    },
+    "members": {
+      "Experience": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Religion": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Movement": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Health": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "GreatPerson": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Espionage": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Combat": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Binding": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "Archaeology": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "activityType": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "operationQueueSize": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "hasPendingOperations": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "sightRange": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "canSeeThroughTerrain": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "canSeeThroughFeatures": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isCombat": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "age": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "formationID": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "formationUnitCount": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "hasHiddenVisibility": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "noDefensiveBonusCount": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "noDefensiveBonus": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isFortified": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isReadyToAutomate": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isAutomated": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "hasAdjacentMove": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "canCyclePast": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isReadyToMove": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isReadyToSelect": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "buildCharges": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "sightModifiers": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "hasMoved": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "movementDisabledThisTurn": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "canMove": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "embarkationType": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "isEmbarked": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "needsAttention": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isOnMap": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isBusy": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isPrivateer": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isDead": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "operationTimer": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "isBarbarian": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isGreatPerson": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isCommanderUnit": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isAerodromeCommander": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isSquadronCommander": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isFleetCommander": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "isArmyCommander": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "originCityId": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "location": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "armyId": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "name": {
+        "typeofValue": "string",
+        "foundAtDepth": 0
+      },
+      "owner": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "typeName": {
+        "typeofValue": "string",
+        "foundAtDepth": 0
+      },
+      "typeHash": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "type": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "originalOwner": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "localId": {
+        "typeofValue": "number",
+        "foundAtDepth": 0
+      },
+      "id": {
+        "typeofValue": "object",
+        "foundAtDepth": 0
+      },
+      "isValid": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0
+      },
+      "getProperty": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getSightPlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getBonusPointsPerKill": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "canHaveAbility": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getAbilities": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getAbilityCount": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "hasAbility": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "isOperationDisabled": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getOperationType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getOperationParameters": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "shouldShowActivationPlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getActivationPlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "shouldShowActivationOperationPlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getActivationOperationPlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getDisbandBaseAmount": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getDisbandVictoryPoints": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      },
+      "getAssociatedDisbandCityId": {
+        "typeofValue": "function",
+        "foundAtDepth": 1
+      }
+    },
+    "typeName": "UNIT_SCOUT",
+    "owner": 0
   }
 }

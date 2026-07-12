@@ -98,10 +98,22 @@ function makeGameplayMap(w = 2, h = 2) {
   };
 }
 
+function makeBuildQueue(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    currentProductionTypeHash: 12345,
+    getProductionTypeName: vi.fn((hash: number) => "TYPE_" + hash),
+    getQueue: vi.fn(() => [{ type: 12345, orderType: 2, kind: -1, instance: { owner: 0, id: 999, type: 2 } }]),
+    ...overrides,
+  };
+}
+
 function makePlayer(id: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name: "PLAYER_NAME_" + id,
     civilizationType: "CIVILIZATION_ROME",
+    civilizationFullName: "LOC_CIVILIZATION_ROME_FULLNAME",
+    civilizationName: "LOC_CIVILIZATION_ROME_NAME",
+    civilizationAdjective: "LOC_CIVILIZATION_ROME_ADJECTIVE",
     leaderType: "LEADER_AUGUSTUS",
     isHuman: false,
     isAlive: true,
@@ -119,13 +131,19 @@ function makePlayer(id: number, overrides: Record<string, unknown> = {}): Record
           isCapital: true,
           isTown: false,
           owner: id,
-          BuildQueue: { currentProductionTypeHash: 12345 },
+          BuildQueue: makeBuildQueue(),
         },
       ]),
     },
     Units: {
       getUnits: vi.fn(() => [
-        { typeName: "UNIT_WARRIOR", location: { x: id, y: id }, Health: { damage: 0 }, owner: id },
+        {
+          typeName: "UNIT_WARRIOR",
+          location: { x: id, y: id },
+          Health: { damage: 0 },
+          owner: id,
+          localId: 100000 + id,
+        },
       ]),
     },
     // Live shape (probe-verified): getScore(pathId) takes a legacy-path-id arg;
@@ -539,7 +557,7 @@ describe("schema v2: session meta key", () => {
     const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
     expect(meta).toEqual({
       v: 2,
-      recorder: "2.0.0",
+      recorder: "2.1.0",
       id: sid,
       runId: "run-new",
       createdTs: 1700000000000,
@@ -636,7 +654,7 @@ describe("schema v2: session meta key", () => {
     expect(metaWrites).toHaveLength(0);
   });
 
-  it("version fields: meta.v === 2, meta.recorder === '2.0.0', index.v === 2", () => {
+  it("version fields: meta.v === 2, meta.recorder === '2.1.0', index.v === 2", () => {
     const deps = makeDeps({}, { "civretro:config": config("run1") });
     createRecorder(deps);
     deps.engine.trigger("TurnEnd", { turn: 1 });
@@ -644,7 +662,7 @@ describe("schema v2: session meta key", () => {
     const sid = newSessionId(deps);
     const meta = JSON.parse(deps.localStorage.store[`civretro:${sid}:meta`] as string);
     expect(meta.v).toBe(2);
-    expect(meta.recorder).toBe("2.0.0");
+    expect(meta.recorder).toBe("2.1.0");
     const idx = JSON.parse(deps.localStorage.store["civretro:index"] as string);
     expect(idx.v).toBe(2);
   });
@@ -808,6 +826,7 @@ describe("buildSnapshot", () => {
       },
       GameplayMap: makeGameplayMap(),
       MapOwnership: { getOwner: vi.fn(() => -1) },
+      Locale: { compose: vi.fn((key: string) => "Composed(" + key + ")") },
       globalTurn: 10,
       ageTurn: 4,
       now: () => 1700000000000,
@@ -910,5 +929,99 @@ describe("buildSnapshot", () => {
     });
     const snapEmpty = buildSnapshot(baseApi({ Players: playersEmpty, globalTurn: 1, ageTurn: 1 }));
     expect(snapEmpty.players[0].legacyScore).toBe(3);
+  });
+
+  // -------------------------------------------------------------------------
+  // Recorder 2.1.0 — UI-readiness capture gaps (probe-verified additive fields)
+  // -------------------------------------------------------------------------
+
+  it("cities[].displayName composes the raw loc-key name via Locale.compose, keeping raw name", () => {
+    const snap = buildSnapshot(baseApi());
+    const city = snap.players[0].cities[0];
+    expect(city.name).toBe("CITY_0");
+    expect(city.displayName).toBe("Composed(CITY_0)");
+  });
+
+  it("cities[].displayName falls back to the raw name when Locale is absent", () => {
+    const snap = buildSnapshot(baseApi({ Locale: undefined }));
+    expect(snap.players[0].cities[0].displayName).toBe("CITY_0");
+  });
+
+  it("players[].civName/civAdjective compose the loc-key civ strings, keeping raw civType", () => {
+    const snap = buildSnapshot(baseApi());
+    const p0 = snap.players[0];
+    expect(p0.civType).toBe("CIVILIZATION_ROME");
+    expect(p0.civName).toBe("Composed(LOC_CIVILIZATION_ROME_FULLNAME)");
+    expect(p0.civAdjective).toBe("Composed(LOC_CIVILIZATION_ROME_ADJECTIVE)");
+  });
+
+  it("civName falls back to civilizationName when civilizationFullName is absent", () => {
+    const players = makePlayers([0], { 0: { civilizationFullName: undefined } });
+    const snap = buildSnapshot(baseApi({ Players: players }));
+    expect(snap.players[0].civName).toBe("Composed(LOC_CIVILIZATION_ROME_NAME)");
+  });
+
+  it("civName/civAdjective are null when the underlying properties are absent", () => {
+    const players = makePlayers([0], {
+      0: { civilizationFullName: undefined, civilizationName: undefined, civilizationAdjective: undefined },
+    });
+    const snap = buildSnapshot(baseApi({ Players: players }));
+    expect(snap.players[0].civName).toBeNull();
+    expect(snap.players[0].civAdjective).toBeNull();
+  });
+
+  it("cities[].productionName resolves the current production hash via BuildQueue.getProductionTypeName(hash)", () => {
+    const snap = buildSnapshot(baseApi());
+    const city = snap.players[0].cities[0];
+    expect(city.currentProduction).toBe(12345);
+    expect(city.productionName).toBe("TYPE_12345");
+  });
+
+  it("cities[].queue projects BuildQueue.getQueue() entries down to {type, orderType, name}", () => {
+    const snap = buildSnapshot(baseApi());
+    const city = snap.players[0].cities[0];
+    expect(city.queue).toEqual([{ type: 12345, orderType: 2, name: "TYPE_12345" }]);
+  });
+
+  it("cities[].queue is null when BuildQueue.getQueue is absent", () => {
+    const players = makePlayers([0], {
+      0: {
+        Cities: {
+          getCities: vi.fn(() => [
+            {
+              name: "CITY_0",
+              location: { x: 0, y: 0 },
+              population: 3,
+              isCapital: true,
+              isTown: false,
+              owner: 0,
+              BuildQueue: makeBuildQueue({ getQueue: undefined }),
+            },
+          ]),
+        },
+      },
+    });
+    const snap = buildSnapshot(baseApi({ Players: players }));
+    expect(snap.players[0].cities[0].queue).toBeNull();
+  });
+
+  it("units[].id carries the stable per-unit identity (u.localId)", () => {
+    const snap = buildSnapshot(baseApi());
+    expect(snap.players[0].units[0].id).toBe(100000);
+    expect(snap.players[1].units[0].id).toBe(100001);
+  });
+
+  it("units[].id is null when localId is absent (no fabricated id)", () => {
+    const players = makePlayers([0], {
+      0: {
+        Units: {
+          getUnits: vi.fn(() => [
+            { typeName: "UNIT_WARRIOR", location: { x: 0, y: 0 }, Health: { damage: 0 }, owner: 0 },
+          ]),
+        },
+      },
+    });
+    const snap = buildSnapshot(baseApi({ Players: players }));
+    expect(snap.players[0].units[0].id).toBeNull();
   });
 });

@@ -29,10 +29,26 @@
 //   guard at the bottom auto-initializes in game context
 //   (typeof module === 'undefined') and exports both functions for Node.js.
 //
+// Recorder 2.1.0 (schema stays v2, additive only — closes 4 UI-readiness capture
+// gaps, all probe-verified against the live engine):
+//   - cities[].displayName — city name resolved via Locale.compose (raw loc-key
+//     `name` kept alongside).
+//   - players[].civName / civAdjective — resolved civilization display strings
+//     (civilizationFullName/civilizationName/civilizationAdjective are loc keys,
+//     same pattern as leaderName; raw `civType` hash kept alongside).
+//   - cities[].productionName / cities[].queue — productionName resolves
+//     currentProduction's hash via BuildQueue.getProductionTypeName(hash); queue
+//     is a compact per-entry {type, orderType, name} projection of
+//     BuildQueue.getQueue() (raw `currentProduction` hash kept alongside;
+//     per-entry turnsLeft omitted — getTurnsLeft() probed as unreliable, see
+//     inline comment at the queue builder).
+//   - units[].id — u.localId (stable per-unit identity, probe-verified as a
+//     plain number own-property).
+//
 // localStorage keys (origin: fs://game, table: LocalStorage.sqlite) — SCHEMA v2:
 //   civretro:{sessionId}:meta      — per-session metadata, written ONCE at session creation and
 //                                    never rewritten (not on resume, not by later sessions):
-//                                    { v: 2, recorder: "2.0.0", id, runId, createdTs, age,
+//                                    { v: 2, recorder: "2.1.0", id, runId, createdTs, age,
 //                                      startGameTurn, localPlayerId, isMP, observed }
 //                                    `observed` is the raw parsed civretro:index this session saw
 //                                    at boot (possibly a previous game's), or null — a diagnostic
@@ -52,7 +68,7 @@
 //   civretro:session               — legacy v1 session record (latest session only), kept
 //                                    byte-compatible for validate's advisory cross-check.
 
-var RECORDER_VERSION = "2.0.0";
+var RECORDER_VERSION = "2.1.0";
 
 // -------------------------------------------------------------------------
 // Key builders — the one place localStorage key strings are constructed.
@@ -98,7 +114,14 @@ function buildSnapshot(api) {
                 for (var k = 0; k < cs.length; k++) {
                     var c = cs[k];
                     cities.push({
-                        name: c.name, x: c.location ? c.location.x : null,
+                        name: c.name,
+                        displayName: (function() {
+                            // City names are loc keys ("LOC_CITY_NAME_AMERICA1") — same
+                            // pattern as leaderName below: Locale.compose resolves them
+                            // (probe-verified live: "LOC_CITY_NAME_ABBASID1" -> "Baghdad").
+                            try { return (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(c.name) : c.name; } catch (e) { return null; }
+                        })(),
+                        x: c.location ? c.location.x : null,
                         y: c.location ? c.location.y : null,
                         pop: c.population, isCapital: c.isCapital, isTown: c.isTown, owner: c.owner,
                         currentProduction: (function() {
@@ -107,6 +130,43 @@ function buildSnapshot(api) {
                             // capitalized form is always undefined, so JSON.stringify
                             // silently drops the key).
                             try { return c.BuildQueue ? c.BuildQueue.currentProductionTypeHash : null; } catch(e) { return null; }
+                        })(),
+                        productionName: (function() {
+                            // BuildQueue.getProductionTypeName() called with NO args
+                            // returns "UNKNOWN" (probe-verified live) — it needs the
+                            // production type hash argument, e.g.
+                            // getProductionTypeName(currentProductionTypeHash) -> "UNIT_WARRIOR".
+                            try {
+                                if (!c.BuildQueue || !c.BuildQueue.getProductionTypeName) return null;
+                                var hash = c.BuildQueue.currentProductionTypeHash;
+                                if (hash === undefined || hash === null) return null;
+                                return c.BuildQueue.getProductionTypeName(hash);
+                            } catch (e) { return null; }
+                        })(),
+                        queue: (function() {
+                            // BuildQueue.getQueue() entries (probe-verified live shape):
+                            // {orderType, kind, type, modifiers, location, instance:
+                            // {owner,id,type}, constructibleType, projectType, unitType}.
+                            // Projected down to a compact {type, orderType, name} per
+                            // entry. getTurnsLeft() — both zero-arg and passed
+                            // entry.instance.id — returned -1 in probing even for the
+                            // front-of-queue item (vs. BuildQueue.currentTurnsLeft, a
+                            // queue-level property, correctly returning 1 for that same
+                            // item), so a per-entry turnsLeft is deliberately omitted
+                            // rather than captured as an unverified/likely-wrong value.
+                            try {
+                                if (!c.BuildQueue || !c.BuildQueue.getQueue) return null;
+                                var q = c.BuildQueue.getQueue();
+                                if (!q) return null;
+                                var out = [];
+                                for (var qi = 0; qi < q.length; qi++) {
+                                    var entry = q[qi];
+                                    var qname = null;
+                                    try { qname = c.BuildQueue.getProductionTypeName ? c.BuildQueue.getProductionTypeName(entry.type) : null; } catch (e2) {}
+                                    out.push({ type: entry.type, orderType: entry.orderType, name: qname });
+                                }
+                                return out;
+                            } catch (e) { return null; }
                         })()
                     });
                 }
@@ -119,7 +179,15 @@ function buildSnapshot(api) {
                     units.push({
                         typeName: u.typeName, x: u.location ? u.location.x : null,
                         y: u.location ? u.location.y : null,
-                        dmg: u.Health ? u.Health.damage : null, owner: u.owner
+                        dmg: u.Health ? u.Health.damage : null, owner: u.owner,
+                        id: (function() {
+                            // u.localId is a plain number, own property at depth 0
+                            // (probe-verified live) — the stable per-unit identity.
+                            // u.id is a composite {owner,id,type} object carrying the
+                            // same numeric id plus data already captured elsewhere
+                            // (owner, typeName), so the scalar localId is preferred.
+                            try { return (u.localId !== undefined) ? u.localId : null; } catch (e) { return null; }
+                        })()
                     });
                 }
             } catch (e) {}
@@ -157,6 +225,28 @@ function buildSnapshot(api) {
                 name: p.name,
                 leaderName: leaderName,
                 civType: p.civilizationType,
+                civName: (function() {
+                    // civilizationFullName/civilizationName are loc keys, same as
+                    // p.name (leaderName above) — Locale.compose resolves them
+                    // (probe-verified live: "LOC_CIVILIZATION_ABBASID_FULLNAME" ->
+                    // "Abbasid Empire"). Prefer the full display name; fall back to
+                    // the short name if the full one is absent.
+                    try {
+                        var compose = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose : null;
+                        if (p.civilizationFullName) return compose ? compose(p.civilizationFullName) : p.civilizationFullName;
+                        if (p.civilizationName) return compose ? compose(p.civilizationName) : p.civilizationName;
+                        return null;
+                    } catch (e) { return null; }
+                })(),
+                civAdjective: (function() {
+                    // Same loc-key/compose pattern (probe-verified live:
+                    // "LOC_CIVILIZATION_ABBASID_ADJECTIVE" -> "Abbasid").
+                    try {
+                        if (!p.civilizationAdjective) return null;
+                        var compose = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose : null;
+                        return compose ? compose(p.civilizationAdjective) : p.civilizationAdjective;
+                    } catch (e) { return null; }
+                })(),
                 leaderType: p.leaderType,
                 isHuman: p.isHuman,
                 isAlive: p.isAlive,
