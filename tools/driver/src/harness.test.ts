@@ -635,8 +635,33 @@ describe("game_over payload", () => {
 // ---------------------------------------------------------------------------
 
 describe("S4 FAILED_READY — ordering violation", () => {
-  it.todo("whenReady resolves before PGI: notifyUIReady not called, game stuck on begin screen");
-  it.todo("late PGI after S4: Autoplay armed but notifyUIReady was never called — incomplete recovery");
+  it("late PGI after S4: Autoplay armed but notifyUIReady was never called — incomplete recovery", async () => {
+    // First setActive call throws (arm fails at eval time -> S2); the second
+    // (from the later PGI retry) succeeds.
+    let calls = 0;
+    const Autoplay = makeAutoplay();
+    Autoplay.setActive.mockImplementation(() => {
+      if (calls++ === 0) throw new Error("not ready");
+    });
+    const deps = makeDeps({ Autoplay }, { "civretro:config": config(10) });
+    createHarness(deps);
+
+    // whenReady resolves before any PGI arrives -> S4: autoplayArmed is still
+    // false, so notifyUIReady is skipped.
+    deps.engine.resolveReady();
+    await deps.engine.whenReady;
+    expect(deps.UI.notifyUIReady).not.toHaveBeenCalled();
+
+    // Late PGI: arm() retries and this time Autoplay.setActive succeeds.
+    deps.engine.trigger("PostGameInitialization");
+    expect(deps.Autoplay.setActive).toHaveBeenLastCalledWith(true);
+
+    // But engine.whenReady's .then() callback already fired once and will
+    // never re-check autoplayArmed — notifyUIReady is never called, so the
+    // game is stuck on the begin screen even though Autoplay is now armed.
+    // This is the documented incomplete-recovery hazard of S4.
+    expect(deps.UI.notifyUIReady).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------
