@@ -31,6 +31,9 @@ Each mod is a `<id>.modinfo` XML descriptor plus `ui/*.js` scripts, deployed int
   - `JSON.stringify` silently DROPS keys whose values are `undefined` — a wrong accessor name
     therefore deletes the field from captured data with no error. Verify accessor names against the
     live engine (probe) before capture code ships.
+- **Native-bound engine methods cannot be detached from their receivers.** `var f = Locale.compose;
+  f(x)` throws "Illegal invocation" in Gameface (proven live — it silently nulled civName capture via
+  a swallowing catch). Always call engine methods as member expressions: `Locale.compose(x)`.
 - **Shell vs in-game globals differ.** `Configuration`/`Network`/`UI` exist at the main menu shell,
   but `Autoplay`/`Notifications` only appear once a game is running. Gate any global check on
   `UI.isInShell()` — checking for in-game globals at the menu is a false failure.
