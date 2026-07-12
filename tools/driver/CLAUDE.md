@@ -11,7 +11,9 @@ TypeScript CLI that drives Civ 7 headless so agents can run games autonomously. 
   exposes `connect()` and `eval<T>()`.
 - `drive.ts` — the main flow: write harness config to `localStorage`, configure the game
   (`Configuration.editGame()/editMap()`, player setup), `Network.hostGame(...)`, reconnect after load,
-  and write a per-run session manifest. Entry: `pnpm drive`.
+  and write a per-run session manifest. Entry: `pnpm drive`. Recorder turn numbers (`globalTurn`,
+  `civretro:{sessionId}:t:{N}`) are session-local, resetting each age — true cross-age turn numbering
+  lives only in this manifest and the stitcher's output (`mod/civretro/CLAUDE.md`).
 - `sqlite.ts` — **read-only** access to the game's `LocalStorage.sqlite` (integrity check, civretro key
   stats, JSON reads). Read-only by design so a run can't corrupt the live game.
 - `doctor.ts` — pre-flight health checks (Node version, DB + integrity, manifest dir, deployed-mod

@@ -31,6 +31,8 @@ and writes a per-run session manifest under the install's `ModUserData/civretro/
 - Recorder output lands in the game's `LocalStorage.sqlite`; read it read-only via `sqlite.ts` helpers.
 - From `tools/driver/`, run `pnpm run validate` to check data integrity and game stitching before
   trusting the output — its failures/warnings are self-explanatory.
+- Also run `pnpm run inspect` for trend/plausibility checks (e.g. score/turn progression) — complements
+  `validate`'s structural checks.
 - `pnpm exit` returns the game to the main menu; `pnpm wipe --force` clears civretro data +
   manifests (aborts if the game is still running).
 - Exit code from `pnpm drive`: `0` = completed and verified back at the main menu; `2` = the run
