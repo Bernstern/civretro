@@ -13,7 +13,7 @@ lets the harness mod autoplay it while the recorder captures per-turn state. Dee
 1. Mods deployed **with the harness**: `/deploy-mod` → `bash deploy-mod.sh --harness`.
 2. Civ 7 running with remote debugging (CDP on port 9444). It's launched with the `-dev` Steam launch
    option; the driver attaches, so start the game and leave it **at the main menu**.
-3. Pre-flight: from `tools/driver/`, run `pnpm doctor`. It checks Node, the sqlite DB + integrity,
+3. Pre-flight: from `tools/driver/`, run `pnpm run doctor`. It checks Node, the sqlite DB + integrity,
    the manifest dir, deployed-mod hashes, and (if the game is up) that CDP is reachable and the game is
    in the shell. Fix anything non-`ok` before driving.
 

@@ -210,7 +210,11 @@ export function stitchSessions(input: StitchInput): StitchResult {
   const withMeta: SessionFacts[] = [];
   for (const s of input.sessions) {
     if (s.meta === null) {
-      newGame(s.sessionId, "root", `session ${s.sessionId}: no meta found — legacy recording, treated as standalone root`);
+      newGame(
+        s.sessionId,
+        "root",
+        `session ${s.sessionId}: no meta found — legacy recording, treated as standalone root`,
+      );
     } else {
       withMeta.push(s);
     }
@@ -288,7 +292,11 @@ export function stitchSessions(input: StitchInput): StitchResult {
   // Shared candidate scan: unclaimed sessions with v2 meta and a known
   // lastSnapshotTs strictly before S's creation, sorted latest-first (with a
   // sessionId tiebreak so exact-tie ordering is still deterministic).
-  function temporalCandidates(s: SessionFacts, meta: SessionMetaV2, accept: (p: SessionFacts, pMeta: SessionMetaV2) => boolean): TemporalCandidate[] {
+  function temporalCandidates(
+    s: SessionFacts,
+    meta: SessionMetaV2,
+    accept: (p: SessionFacts, pMeta: SessionMetaV2) => boolean,
+  ): TemporalCandidate[] {
     const out: TemporalCandidate[] = [];
     for (const p of input.sessions) {
       if (p.sessionId === s.sessionId) continue;
@@ -307,11 +315,9 @@ export function stitchSessions(input: StitchInput): StitchResult {
   // T1: temporal age transition — see header spec.
   function tryTemporalAgeTransition(s: SessionFacts, meta: SessionMetaV2): boolean {
     if (meta.startGameTurn > 3) return false;
-    const cands = temporalCandidates(
-      s,
-      meta,
-      (_p, pMeta) => pMeta.age !== meta.age,
-    ).filter((c) => meta.createdTs - c.ts <= TEMPORAL_AGE_WINDOW_MS);
+    const cands = temporalCandidates(s, meta, (_p, pMeta) => pMeta.age !== meta.age).filter(
+      (c) => meta.createdTs - c.ts <= TEMPORAL_AGE_WINDOW_MS,
+    );
     const best = cands[0];
     if (best === undefined) return false;
     const runnerUp = cands[1];

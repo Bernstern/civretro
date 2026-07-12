@@ -25,7 +25,7 @@ async function main() {
     if (!result.ok) {
       console.error(
         `ERROR: game did NOT return to main menu after ${result.attempts} attempt(s) — ` +
-          "autoplay may still be running; check the game"
+          "autoplay may still be running; check the game",
       );
       process.exitCode = 1;
       return;
@@ -36,4 +36,7 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+main().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

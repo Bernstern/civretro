@@ -12,11 +12,11 @@ with vitest.
 ## Toolchain
 - **pnpm only.** Internal `@civretro/*` deps resolve via `workspace:*` under pnpm — `npm install` 404s on
   them. Never fall back to npm. `package.json` scripts are the source of truth for commands
-  (`pnpm <script>`, e.g. `pnpm drive | doctor | exit | wipe`, `pnpm test`).
+  (`pnpm <script>`, e.g. `pnpm run drive | doctor | exit | wipe | validate | probe-ls`, `pnpm test`).
 - **pnpm ships via nvm's corepack**, not a global install. If `pnpm` is missing: `corepack enable` then
   `hash -r`; the binary lives at `~/.local/share/nvm/<ver>/bin/pnpm`.
 - **Node >= 18.** The system `/usr/bin/node` is v12 and crashes `tsx` with
-  `ERR_UNKNOWN_BUILTIN_MODULE: node:fs/promises` — make sure your nvm shell is active. `pnpm doctor`
+  `ERR_UNKNOWN_BUILTIN_MODULE: node:fs/promises` — make sure your nvm shell is active. `pnpm run doctor`
   (driver) checks the Node version first.
 
 ## Biome (lint + format)
@@ -41,5 +41,5 @@ with vitest.
 - **`better-sqlite3` is a native module**: run scripts from inside the repo (which has `node_modules`),
   never from `/tmp`/the scratchpad — otherwise `ERR_MODULE_NOT_FOUND: better-sqlite3`.
 - **Testing**: pure logic gets a vitest unit test (`*.test.ts`); live I/O (CDP, sqlite, fs) is exercised
-  by `pnpm doctor`, not mocked. Keep side-effect-free cores extractable (see `doctor.test.ts`,
+  by `pnpm run doctor`, not mocked. Keep side-effect-free cores extractable (see `doctor.test.ts`,
   `harness.test.ts`).

@@ -6,8 +6,8 @@
  * check → exit-code fold.
  */
 
-import { describe, it, expect } from "vitest";
-import { summarize, checkNodeVersion, type Check } from "./doctor.js";
+import { describe, expect, it } from "vitest";
+import { type Check, checkNodeVersion, summarize } from "./doctor.js";
 
 describe("checkNodeVersion", () => {
   it("passes for a new-enough major", () => {

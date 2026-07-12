@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { exitToShell, type CdpLike } from "./exitflow.js";
+import { describe, expect, it, vi } from "vitest";
+import { type CdpLike, exitToShell } from "./exitflow.js";
 
 // ---------------------------------------------------------------------------
 // Fake CDP — scripted by js-string content, not a real WebSocket.
@@ -18,11 +18,13 @@ class ScriptedCdp implements CdpLike {
   private exit: Reply<unknown>[];
   private shell: Reply<boolean>[];
 
-  constructor(opts: {
-    autoplay?: Reply<unknown>[];
-    exit?: Reply<unknown>[];
-    shell?: Reply<boolean>[];
-  } = {}) {
+  constructor(
+    opts: {
+      autoplay?: Reply<unknown>[];
+      exit?: Reply<unknown>[];
+      shell?: Reply<boolean>[];
+    } = {},
+  ) {
     this.autoplay = opts.autoplay ?? [ok(undefined)];
     this.exit = opts.exit ?? [ok(undefined)];
     this.shell = opts.shell ?? [ok(true)];
@@ -119,8 +121,9 @@ describe("exitToShell", () => {
       shell: [err()],
     });
 
-    await expect(
-      exitToShell(cdp, { pollMs: 10, settleMs: 30, sleep: instantSleep })
-    ).resolves.toEqual({ ok: false, attempts: 3 });
+    await expect(exitToShell(cdp, { pollMs: 10, settleMs: 30, sleep: instantSleep })).resolves.toEqual({
+      ok: false,
+      attempts: 3,
+    });
   });
 });

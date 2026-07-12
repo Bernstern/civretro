@@ -6,8 +6,8 @@
  * the normative rule spec each of these cases exercises.
  */
 
-import { describe, it, expect } from "vitest";
-import { stitchSessions, type SessionFacts, type SessionMetaV2, type ObservedIndex } from "./stitch.js";
+import { describe, expect, it } from "vitest";
+import { type ObservedIndex, type SessionFacts, type SessionMetaV2, stitchSessions } from "./stitch.js";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers

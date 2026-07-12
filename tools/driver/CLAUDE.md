@@ -21,7 +21,7 @@ TypeScript CLI that drives Civ 7 headless so agents can run games autonomously. 
 - `*.test.ts` — vitest, pure logic only. Live I/O is validated by `doctor`, not mocked.
 
 ## `doctor` is the source of truth for world state
-`pnpm doctor` is the primary tool for grounding yourself in reality before acting. It reports, and
+`pnpm run doctor` is the primary tool for grounding yourself in reality before acting. It reports, and
 must always be able to report: whether Civ 7 is running (CDP reachable), whether it's at the main menu
 or mid-game (turn), whether the mods are deployed and current vs the repo, whether the current game is
 recording (recorder index freshness), and the environment prerequisites (Node, sqlite integrity,

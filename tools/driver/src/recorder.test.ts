@@ -18,14 +18,13 @@
  */
 
 import { createRequire } from "module";
-import { describe, it, expect, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-// biome-ignore lint/suspicious/noExplicitAny: buildSnapshot's return is a plain data bag inspected
-// field-by-field in tests below (same convention as JSON.parse elsewhere in this test suite).
 const { createRecorder, buildSnapshot } = require("../../../mod/civretro/ui/recorder.js") as {
   createRecorder: (deps: RecorderDeps) => void;
-  buildSnapshot:  (api: BuildSnapshotApi) => any;
+  // biome-ignore lint/suspicious/noExplicitAny: buildSnapshot's return is a plain data bag inspected field-by-field in tests below.
+  buildSnapshot: (api: BuildSnapshotApi) => any;
 };
 
 // ---------------------------------------------------------------------------
@@ -33,61 +32,61 @@ const { createRecorder, buildSnapshot } = require("../../../mod/civretro/ui/reco
 // ---------------------------------------------------------------------------
 
 interface MockEngine {
-  on:      ReturnType<typeof vi.fn>;
+  on: ReturnType<typeof vi.fn>;
   trigger: (event: string, ...args: unknown[]) => void;
 }
 
 interface MockLocalStorage {
-  getItem:    ReturnType<typeof vi.fn>;
-  setItem:    ReturnType<typeof vi.fn>;
+  getItem: ReturnType<typeof vi.fn>;
+  setItem: ReturnType<typeof vi.fn>;
   removeItem: ReturnType<typeof vi.fn>;
-  store:      Record<string, string>;
+  store: Record<string, string>;
 }
 
 interface MockGame {
   turn: number;
-  age:  string;
+  age: string;
   VictoryManager?: {
     getVictoryProgress?: ReturnType<typeof vi.fn>;
-    getVictories?:       ReturnType<typeof vi.fn>;
+    getVictories?: ReturnType<typeof vi.fn>;
   };
 }
 
 interface RecorderDeps {
   localStorage: MockLocalStorage;
-  Automation:   { log: ReturnType<typeof vi.fn> };
-  engine:       MockEngine;
-  Game:         MockGame;
-  GameContext:  { localPlayerID: number };
-  Players:      { getAliveMajorIds: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
-  YieldTypes:   Record<string, number>;
-  GameplayMap:  {
-    getGridWidth:    ReturnType<typeof vi.fn>;
-    getGridHeight:   ReturnType<typeof vi.fn>;
-    getTerrainType:  ReturnType<typeof vi.fn>;
+  Automation: { log: ReturnType<typeof vi.fn> };
+  engine: MockEngine;
+  Game: MockGame;
+  GameContext: { localPlayerID: number };
+  Players: { getAliveMajorIds: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
+  YieldTypes: Record<string, number>;
+  GameplayMap: {
+    getGridWidth: ReturnType<typeof vi.fn>;
+    getGridHeight: ReturnType<typeof vi.fn>;
+    getTerrainType: ReturnType<typeof vi.fn>;
     getResourceType: ReturnType<typeof vi.fn>;
-    getFeatureType:  ReturnType<typeof vi.fn>;
+    getFeatureType: ReturnType<typeof vi.fn>;
   };
   MapOwnership: { getOwner: ReturnType<typeof vi.fn> };
-  Locale?:      { compose: ReturnType<typeof vi.fn> };
-  UI:           { isInShell: ReturnType<typeof vi.fn> };
-  Network?:     { getServerType: ReturnType<typeof vi.fn> };
-  now:          () => number;
-  setInterval:  ReturnType<typeof vi.fn>;
+  Locale?: { compose: ReturnType<typeof vi.fn> };
+  UI: { isInShell: ReturnType<typeof vi.fn> };
+  Network?: { getServerType: ReturnType<typeof vi.fn> };
+  now: () => number;
+  setInterval: ReturnType<typeof vi.fn>;
 }
 
 interface BuildSnapshotApi {
-  Game:         MockGame;
-  GameContext:  { localPlayerID: number };
-  Players:      { getAliveMajorIds: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
-  YieldTypes:   Record<string, number>;
-  GameplayMap:  RecorderDeps["GameplayMap"];
+  Game: MockGame;
+  GameContext: { localPlayerID: number };
+  Players: { getAliveMajorIds: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
+  YieldTypes: Record<string, number>;
+  GameplayMap: RecorderDeps["GameplayMap"];
   MapOwnership: { getOwner: ReturnType<typeof vi.fn> };
-  Locale?:      { compose: ReturnType<typeof vi.fn> };
-  globalTurn:   number;
-  ageTurn:      number | undefined;
-  now:          () => number;
-  log?:         ReturnType<typeof vi.fn>;
+  Locale?: { compose: ReturnType<typeof vi.fn> };
+  globalTurn: number;
+  ageTurn: number | undefined;
+  now: () => number;
+  log?: ReturnType<typeof vi.fn>;
 }
 
 // ---------------------------------------------------------------------------
@@ -98,10 +97,11 @@ function makeEngine(): MockEngine {
   const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
   return {
     on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(fn);
+      if (!handlers[event]) handlers[event] = [];
+      handlers[event].push(fn);
     }),
     trigger: (event: string, ...args: unknown[]) => {
-      (handlers[event] ?? []).forEach(fn => fn(...args));
+      for (const fn of handlers[event] ?? []) fn(...args);
     },
   };
 }
@@ -109,20 +109,24 @@ function makeEngine(): MockEngine {
 function makeLocalStorage(initial: Record<string, string> = {}): MockLocalStorage {
   const store: Record<string, string> = { ...initial };
   return {
-    getItem:    vi.fn((k: string) => store[k] ?? null),
-    setItem:    vi.fn((k: string, v: string) => { store[k] = v; }),
-    removeItem: vi.fn((k: string) => { delete store[k]; }),
+    getItem: vi.fn((k: string) => store[k] ?? null),
+    setItem: vi.fn((k: string, v: string) => {
+      store[k] = v;
+    }),
+    removeItem: vi.fn((k: string) => {
+      delete store[k];
+    }),
     store,
   };
 }
 
 function makeGameplayMap(w = 2, h = 2) {
   return {
-    getGridWidth:    vi.fn(() => w),
-    getGridHeight:   vi.fn(() => h),
-    getTerrainType:  vi.fn(() => "TERRAIN_FLAT"),
+    getGridWidth: vi.fn(() => w),
+    getGridHeight: vi.fn(() => h),
+    getTerrainType: vi.fn(() => "TERRAIN_FLAT"),
     getResourceType: vi.fn(() => -1),
-    getFeatureType:  vi.fn(() => -1),
+    getFeatureType: vi.fn(() => -1),
   };
 }
 
@@ -160,12 +164,12 @@ function makePlayer(id: number, overrides: Record<string, unknown> = {}): Record
     Techs: { getResearched: vi.fn(() => ["TECH_POTTERY"]) },
     Civics: { getResearched: vi.fn(() => ["CIVIC_CODE_OF_LAWS"]) },
     Diplomacy: {
-      isAtWarWith:          vi.fn(() => false),
-      hasAllied:             vi.fn(() => false),
-      hasMet:                vi.fn(() => true),
-      getRelationshipLevel:  vi.fn(() => 0),
-      getNumFavors:          vi.fn(() => 1),
-      getNumGrievances:      vi.fn(() => 0),
+      isAtWarWith: vi.fn(() => false),
+      hasAllied: vi.fn(() => false),
+      hasMet: vi.fn(() => true),
+      getRelationshipLevel: vi.fn(() => 0),
+      getNumFavors: vi.fn(() => 1),
+      getNumGrievances: vi.fn(() => 0),
     },
     ...overrides,
   };
@@ -183,17 +187,25 @@ function makePlayers(ids: number[], playerOverrides: Record<number, Record<strin
 function makeDeps(overrides: Partial<RecorderDeps> = {}, lsInit: Record<string, string> = {}): RecorderDeps {
   return {
     localStorage: makeLocalStorage(lsInit),
-    Automation:   { log: vi.fn() },
-    engine:       makeEngine(),
-    Game:         { turn: 1, age: "AGE_ANTIQUITY" },
-    GameContext:  { localPlayerID: 0 },
-    Players:      makePlayers([0, 1]),
-    YieldTypes:   { YIELD_FOOD: 1, YIELD_PRODUCTION: 2, YIELD_GOLD: 3, YIELD_SCIENCE: 4, YIELD_CULTURE: 5, YIELD_HAPPINESS: 6, YIELD_DIPLOMACY: 7 },
-    GameplayMap:  makeGameplayMap(),
+    Automation: { log: vi.fn() },
+    engine: makeEngine(),
+    Game: { turn: 1, age: "AGE_ANTIQUITY" },
+    GameContext: { localPlayerID: 0 },
+    Players: makePlayers([0, 1]),
+    YieldTypes: {
+      YIELD_FOOD: 1,
+      YIELD_PRODUCTION: 2,
+      YIELD_GOLD: 3,
+      YIELD_SCIENCE: 4,
+      YIELD_CULTURE: 5,
+      YIELD_HAPPINESS: 6,
+      YIELD_DIPLOMACY: 7,
+    },
+    GameplayMap: makeGameplayMap(),
     MapOwnership: { getOwner: vi.fn(() => -1) },
-    UI:           { isInShell: vi.fn(() => true) },
-    now:          () => 1700000000000,
-    setInterval:  vi.fn(),
+    UI: { isInShell: vi.fn(() => true) },
+    now: () => 1700000000000,
+    setInterval: vi.fn(),
     ...overrides,
   };
 }
@@ -208,8 +220,8 @@ function index(fields: Record<string, unknown>) {
 
 function logLines(deps: RecorderDeps, prefix: string): string[] {
   return (deps.Automation.log as ReturnType<typeof vi.fn>).mock.calls
-    .map(call => call[0] as string)
-    .filter(msg => msg.indexOf(prefix) === 0);
+    .map((call) => call[0] as string)
+    .filter((msg) => msg.indexOf(prefix) === 0);
 }
 
 function sessionLogLines(deps: RecorderDeps): string[] {
@@ -239,9 +251,12 @@ function errorEntries(ls: MockLocalStorage): any[] {
 
 describe("initSession matrix", () => {
   it("no civretro:config (human game): new session — sameRun requires configRunId", () => {
-    const deps = makeDeps({}, {
-      "civretro:index": index({ runId: "run1", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 1699999000000 }),
-    });
+    const deps = makeDeps(
+      {},
+      {
+        "civretro:index": index({ runId: "run1", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 1699999000000 }),
+      },
+    );
     createRecorder(deps);
 
     const lines = sessionLogLines(deps);
@@ -250,10 +265,19 @@ describe("initSession matrix", () => {
   });
 
   it("runId matches, totalTurns > 0, age changed: resume with idx.sessionId/globalTurn regardless of staleness", () => {
-    const deps = makeDeps({ Game: { turn: 1, age: "AGE_EXPLORATION" }, now: () => 2000000000000 }, {
-      "civretro:config": config("run1"),
-      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 0 }),
-    });
+    const deps = makeDeps(
+      { Game: { turn: 1, age: "AGE_EXPLORATION" }, now: () => 2000000000000 },
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": index({
+          runId: "run1",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: 0,
+        }),
+      },
+    );
     createRecorder(deps);
 
     const lines = sessionLogLines(deps);
@@ -263,10 +287,19 @@ describe("initSession matrix", () => {
 
   it("runId matches, age unchanged, lastTs fresh (< 20 min): resume", () => {
     const now = () => 1700000000000;
-    const deps = makeDeps({ Game: { turn: 1, age: "AGE_ANTIQUITY" }, now }, {
-      "civretro:config": config("run1"),
-      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: now() - 5 * 60 * 1000 }),
-    });
+    const deps = makeDeps(
+      { Game: { turn: 1, age: "AGE_ANTIQUITY" }, now },
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": index({
+          runId: "run1",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: now() - 5 * 60 * 1000,
+        }),
+      },
+    );
     createRecorder(deps);
 
     const lines = sessionLogLines(deps);
@@ -276,10 +309,19 @@ describe("initSession matrix", () => {
 
   it("runId matches, age unchanged, lastTs stale (> 20 min): new session", () => {
     const now = () => 1700000000000;
-    const deps = makeDeps({ Game: { turn: 1, age: "AGE_ANTIQUITY" }, now }, {
-      "civretro:config": config("run1"),
-      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: now() - 25 * 60 * 1000 }),
-    });
+    const deps = makeDeps(
+      { Game: { turn: 1, age: "AGE_ANTIQUITY" }, now },
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": index({
+          runId: "run1",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: now() - 25 * 60 * 1000,
+        }),
+      },
+    );
     createRecorder(deps);
 
     const lines = sessionLogLines(deps);
@@ -288,10 +330,19 @@ describe("initSession matrix", () => {
   });
 
   it("config.runId differs from idx.runId (stale previous game in sqlite): new session", () => {
-    const deps = makeDeps({}, {
-      "civretro:config": config("run-new"),
-      "civretro:index": index({ runId: "run-old", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 1699999999000 }),
-    });
+    const deps = makeDeps(
+      {},
+      {
+        "civretro:config": config("run-new"),
+        "civretro:index": index({
+          runId: "run-old",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: 1699999999000,
+        }),
+      },
+    );
     createRecorder(deps);
 
     const lines = sessionLogLines(deps);
@@ -309,15 +360,18 @@ describe("initSession matrix", () => {
 
     // v2: readJson routes the parse failure to the error channel instead of swallowing it.
     const entries = errorEntries(deps.localStorage);
-    expect(entries.some(e => e.where === "readJson:civretro:config")).toBe(true);
+    expect(entries.some((e) => e.where === "readJson:civretro:config")).toBe(true);
     expect(logLines(deps, "CIVRETRO:error readJson:civretro:config")).toHaveLength(1);
   });
 
   it("malformed JSON in civretro:index: no throw, new session, error reported (v2)", () => {
-    const deps = makeDeps({}, {
-      "civretro:config": config("run1"),
-      "civretro:index": "{not json",
-    });
+    const deps = makeDeps(
+      {},
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": "{not json",
+      },
+    );
     expect(() => createRecorder(deps)).not.toThrow();
 
     const lines = sessionLogLines(deps);
@@ -325,7 +379,7 @@ describe("initSession matrix", () => {
     expect(lines[0]).toMatch(/^CIVRETRO:session:new id=s[a-z0-9]+ runId=run1$/);
 
     const entries = errorEntries(deps.localStorage);
-    expect(entries.some(e => e.where === "readJson:civretro:index")).toBe(true);
+    expect(entries.some((e) => e.where === "readJson:civretro:index")).toBe(true);
   });
 });
 
@@ -340,8 +394,7 @@ describe("turn capture (onTurnEnd)", () => {
 
     deps.engine.trigger("TurnEnd", { turn: 1 });
 
-    const sessionId = Object.keys(deps.localStorage.store)
-      .find(k => /^civretro:s[a-z0-9]+:t:1$/.test(k));
+    const sessionId = Object.keys(deps.localStorage.store).find((k) => /^civretro:s[a-z0-9]+:t:1$/.test(k));
     expect(sessionId).toBeDefined();
 
     const snap = JSON.parse(deps.localStorage.store[sessionId as string] as string);
@@ -406,11 +459,14 @@ describe("turn capture (onTurnEnd)", () => {
 
 describe("session meta write (onGameStarted)", () => {
   it("writes civretro:session with id, runId, startTurn, age, ts, localPlayerId, isMP on a new game", () => {
-    const deps = makeDeps({
-      Game: { turn: 1, age: "AGE_ANTIQUITY" },
-      GameContext: { localPlayerID: 3 },
-      now: () => 1700000000000,
-    }, { "civretro:config": config("run1") });
+    const deps = makeDeps(
+      {
+        Game: { turn: 1, age: "AGE_ANTIQUITY" },
+        GameContext: { localPlayerID: 3 },
+        now: () => 1700000000000,
+      },
+      { "civretro:config": config("run1") },
+    );
     createRecorder(deps);
 
     deps.engine.trigger("GameStarted");
@@ -427,14 +483,31 @@ describe("session meta write (onGameStarted)", () => {
     expect(typeof meta.id).toBe("string");
 
     const idx = JSON.parse(deps.localStorage.store["civretro:index"] as string);
-    expect(idx).toMatchObject({ v: 2, sessionId: meta.id, turns: [], totalTurns: 0, latest: null, lastTs: 0, ages: [] });
+    expect(idx).toMatchObject({
+      v: 2,
+      sessionId: meta.id,
+      turns: [],
+      totalTurns: 0,
+      latest: null,
+      lastTs: 0,
+      ages: [],
+    });
   });
 
   it("does not rewrite civretro:session/civretro:index once globalTurn > 0 (age-transition re-entry)", () => {
-    const deps = makeDeps({}, {
-      "civretro:config": config("run1"),
-      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 1699999999000 }),
-    });
+    const deps = makeDeps(
+      {},
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": index({
+          runId: "run1",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: 1699999999000,
+        }),
+      },
+    );
     createRecorder(deps); // resumes -> globalTurn = 5
 
     deps.engine.trigger("GameStarted");
@@ -480,17 +553,26 @@ describe("age markers in updateIndex", () => {
 describe("schema v2: session meta key", () => {
   it("writes civretro:{sid}:meta at session creation with all v2 fields; observed = the raw pre-boot index", () => {
     const prevIndex = {
-      sessionId: "sGame1", turns: [1, 2], totalTurns: 2, latest: 2,
-      lastTs: 1600000000000, lastAge: "AGE_ANTIQUITY", ages: [], runId: "run-old",
+      sessionId: "sGame1",
+      turns: [1, 2],
+      totalTurns: 2,
+      latest: 2,
+      lastTs: 1600000000000,
+      lastAge: "AGE_ANTIQUITY",
+      ages: [],
+      runId: "run-old",
     };
-    const deps = makeDeps({
-      Game: { turn: 3, age: "AGE_ANTIQUITY" },
-      GameContext: { localPlayerID: 7 },
-      now: () => 1700000000000,
-    }, {
-      "civretro:config": config("run-new"),
-      "civretro:index": JSON.stringify(prevIndex),
-    });
+    const deps = makeDeps(
+      {
+        Game: { turn: 3, age: "AGE_ANTIQUITY" },
+        GameContext: { localPlayerID: 7 },
+        now: () => 1700000000000,
+      },
+      {
+        "civretro:config": config("run-new"),
+        "civretro:index": JSON.stringify(prevIndex),
+      },
+    );
     createRecorder(deps);
 
     const sid = newSessionId(deps);
@@ -515,13 +597,22 @@ describe("schema v2: session meta key", () => {
     // totalTurns/lastAge/lastTs/runId, so observed must be a verbatim copy of
     // whatever was there, never a repair of the untrustworthy arrays.
     const corruptIndex = {
-      sessionId: "sGame1", turns: [29], totalTurns: 29, latest: 29,
-      lastTs: 1699990000000, lastAge: -610349106, ages: [], runId: "run-old",
+      sessionId: "sGame1",
+      turns: [29],
+      totalTurns: 29,
+      latest: 29,
+      lastTs: 1699990000000,
+      lastAge: -610349106,
+      ages: [],
+      runId: "run-old",
     };
-    const deps = makeDeps({}, {
-      "civretro:config": config("run-new"),
-      "civretro:index": JSON.stringify(corruptIndex),
-    });
+    const deps = makeDeps(
+      {},
+      {
+        "civretro:config": config("run-new"),
+        "civretro:index": JSON.stringify(corruptIndex),
+      },
+    );
     createRecorder(deps);
 
     const sid = newSessionId(deps);
@@ -540,8 +631,14 @@ describe("schema v2: session meta key", () => {
 
   it("human game (no civretro:config): new session, meta.runId null, observed still captures the stale index", () => {
     const prevIndex = {
-      sessionId: "sGame1", turns: [9], totalTurns: 9, latest: 9,
-      lastTs: 1699990000000, lastAge: "AGE_MODERN", ages: [], runId: "run-old",
+      sessionId: "sGame1",
+      turns: [9],
+      totalTurns: 9,
+      latest: 9,
+      lastTs: 1699990000000,
+      lastAge: "AGE_MODERN",
+      ages: [],
+      runId: "run-old",
     };
     const deps = makeDeps({}, { "civretro:index": JSON.stringify(prevIndex) });
     createRecorder(deps);
@@ -554,18 +651,28 @@ describe("schema v2: session meta key", () => {
 
   it("resume path (same runId, age transition) does NOT rewrite the session's meta key", () => {
     const metaSentinel = JSON.stringify({ v: 2, recorder: "2.0.0", id: "sOld", sentinel: true });
-    const deps = makeDeps({ Game: { turn: 1, age: "AGE_EXPLORATION" } }, {
-      "civretro:config": config("run1"),
-      "civretro:index": index({ runId: "run1", sessionId: "sOld", totalTurns: 5, lastAge: "AGE_ANTIQUITY", lastTs: 0 }),
-      "civretro:sOld:meta": metaSentinel,
-    });
+    const deps = makeDeps(
+      { Game: { turn: 1, age: "AGE_EXPLORATION" } },
+      {
+        "civretro:config": config("run1"),
+        "civretro:index": index({
+          runId: "run1",
+          sessionId: "sOld",
+          totalTurns: 5,
+          lastAge: "AGE_ANTIQUITY",
+          lastTs: 0,
+        }),
+        "civretro:sOld:meta": metaSentinel,
+      },
+    );
     createRecorder(deps);
     deps.engine.trigger("GameStarted"); // age-transition re-entry
 
     expect(sessionLogLines(deps)[0]).toContain("CIVRETRO:session:resume id=sOld");
     expect(deps.localStorage.store["civretro:sOld:meta"]).toBe(metaSentinel);
-    const metaWrites = (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mock.calls
-      .filter(([k]) => typeof k === "string" && k.endsWith(":meta"));
+    const metaWrites = (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mock.calls.filter(
+      ([k]) => typeof k === "string" && k.endsWith(":meta"),
+    );
     expect(metaWrites).toHaveLength(0);
   });
 
@@ -712,7 +819,7 @@ describe("schema v2: error channel", () => {
     expect(entries).toHaveLength(25);
     expect(entries[0].where).toBe(`writeJson:civretro:${sid}:t:2`); // t:1 was dropped
     expect(entries[24].where).toBe(`writeJson:civretro:${sid}:t:26`);
-    expect(entries.every(e => e.msg === "boom" && e.sid === sid)).toBe(true);
+    expect(entries.every((e) => e.msg === "boom" && e.sid === sid)).toBe(true);
   });
 });
 
@@ -723,10 +830,22 @@ describe("schema v2: error channel", () => {
 describe("buildSnapshot", () => {
   function baseApi(overrides: Partial<BuildSnapshotApi> = {}): BuildSnapshotApi {
     return {
-      Game: { turn: 4, age: "AGE_ANTIQUITY", VictoryManager: { getVictoryProgress: vi.fn(() => 0.5), getVictories: vi.fn(() => []) } },
+      Game: {
+        turn: 4,
+        age: "AGE_ANTIQUITY",
+        VictoryManager: { getVictoryProgress: vi.fn(() => 0.5), getVictories: vi.fn(() => []) },
+      },
       GameContext: { localPlayerID: 0 },
       Players: makePlayers([0, 1]),
-      YieldTypes: { YIELD_FOOD: 1, YIELD_PRODUCTION: 2, YIELD_GOLD: 3, YIELD_SCIENCE: 4, YIELD_CULTURE: 5, YIELD_HAPPINESS: 6, YIELD_DIPLOMACY: 7 },
+      YieldTypes: {
+        YIELD_FOOD: 1,
+        YIELD_PRODUCTION: 2,
+        YIELD_GOLD: 3,
+        YIELD_SCIENCE: 4,
+        YIELD_CULTURE: 5,
+        YIELD_HAPPINESS: 6,
+        YIELD_DIPLOMACY: 7,
+      },
       GameplayMap: makeGameplayMap(),
       MapOwnership: { getOwner: vi.fn(() => -1) },
       globalTurn: 10,
@@ -793,7 +912,12 @@ describe("buildSnapshot", () => {
   });
 
   it("falls back to an error snapshot when Players throws, without leaking a real exception", () => {
-    const Players = { getAliveMajorIds: vi.fn(() => { throw new Error("boom"); }), get: vi.fn() };
+    const Players = {
+      getAliveMajorIds: vi.fn(() => {
+        throw new Error("boom");
+      }),
+      get: vi.fn(),
+    };
     const snap = buildSnapshot(baseApi({ Players, globalTurn: 3, ageTurn: undefined }));
     expect(snap).toMatchObject({ globalTurn: 3, ageTurn: -1, error: "boom", ts: 1700000000000 });
   });

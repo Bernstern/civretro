@@ -1,5 +1,5 @@
+import { existsSync, statSync } from "node:fs";
 import Database from "better-sqlite3";
-import { existsSync, statSync } from "fs";
 import { DB_PATH, ORIGIN } from "./paths.js";
 
 // Open read-only so we never corrupt the game's database.
@@ -12,9 +12,9 @@ function getDb(): Database.Database {
 
 export function readLS(key: string): string | null {
   try {
-    const row = getDb()
-      .prepare('SELECT value FROM "Values" WHERE id = ? AND key = ?')
-      .get(ORIGIN, key) as { value: string } | undefined;
+    const row = getDb().prepare('SELECT value FROM "Values" WHERE id = ? AND key = ?').get(ORIGIN, key) as
+      | { value: string }
+      | undefined;
     return row?.value ?? null;
   } catch {
     return null;
@@ -85,7 +85,8 @@ export function civretroKeyStats(): CivretroKeyStats | null {
     for (const r of rows) {
       totalBytes += r.len ?? 0;
       const m = r.key.match(/^civretro:(s[a-z0-9]+):t:/);
-      if (m) sessions.add(m[1]!);
+      const sessionId = m?.[1];
+      if (sessionId !== undefined) sessions.add(sessionId);
     }
     return { count: rows.length, totalBytes, sessions: sessions.size };
   } catch {

@@ -286,7 +286,10 @@ function checkSessionTurns(session: DiscoveredSession, indexInfo: IndexInfo): Ch
     });
   }
 
-  const badNs = session.turns.filter((t) => !t.ok).map((t) => t.n).sort((a, b) => a - b);
+  const badNs = session.turns
+    .filter((t) => !t.ok)
+    .map((t) => t.n)
+    .sort((a, b) => a - b);
   if (badNs.length > 0) {
     out.push({
       name: `snapshot parse — ${session.sessionId}`,

@@ -4,12 +4,12 @@
 // Exit code is non-zero if any check fails, so it doubles as a CI/gate.
 
 import { createHash } from "crypto";
-import { existsSync, readdirSync, readFileSync, accessSync, constants as fsc } from "fs";
-import { fileURLToPath } from "url";
+import { accessSync, existsSync, constants as fsc, readdirSync, readFileSync } from "fs";
 import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { CDP } from "./cdp.js";
-import { dbFileInfo, integrityCheck, civretroKeyStats, readLSJson } from "./sqlite.js";
-import { MANIFEST_DIR, MODS_DIR, CIVRETRO_MODS } from "./paths.js";
+import { CIVRETRO_MODS, MANIFEST_DIR, MODS_DIR } from "./paths.js";
+import { civretroKeyStats, dbFileInfo, integrityCheck, readLSJson } from "./sqlite.js";
 
 // ---------------------------------------------------------------------------
 // Check model
@@ -167,7 +167,7 @@ function checkModsDeployed(): Check[] {
     // Stale-deploy check: compare deployed ui/*.js against the repo copy.
     const repoUi = join(REPO_ROOT, "mod", mod, "ui");
     const deployedUi = join(deployedDir, "ui");
-    let stale: string[] = [];
+    const stale: string[] = [];
     if (existsSync(repoUi) && existsSync(deployedUi)) {
       for (const f of readdirSync(repoUi).filter((f) => f.endsWith(".js"))) {
         const a = join(repoUi, f);
@@ -227,7 +227,11 @@ function checkRecording(): Check {
   const ageMs = idx.lastTs ? Date.now() - idx.lastTs : Infinity;
   const where = `session=${idx.sessionId} turn=${idx.latest ?? "?"}`;
   if (ageMs < 60_000) {
-    return { name: "recording", status: "ok", detail: `active — ${where} (last write ${Math.round(ageMs / 1000)}s ago)` };
+    return {
+      name: "recording",
+      status: "ok",
+      detail: `active — ${where} (last write ${Math.round(ageMs / 1000)}s ago)`,
+    };
   }
   return {
     name: "recording",
@@ -265,7 +269,7 @@ async function checkLiveGame(): Promise<Check[]> {
     const info = await tryEval<{ turn: number | null; age: number | null }>(
       cdp,
       `(function(){ try { return { turn: (typeof Game!=='undefined')?Game.turn:null, age:(typeof Game!=='undefined')?Game.age:null }; } catch(e){ return {turn:null,age:null}; } })()`,
-      { turn: null, age: null }
+      { turn: null, age: null },
     );
     const turn = info.turn ?? "?";
     out.push({ name: "game state", status: "ok", detail: `in game — turn ${turn}` });
@@ -282,7 +286,7 @@ async function checkLiveGame(): Promise<Check[]> {
        var need = ${JSON.stringify(need)};
        return need.filter(function(n) { return typeof window[n] === "undefined"; });
      })()`,
-    ["<probe failed>"]
+    ["<probe failed>"],
   );
   if (missing.length === 1 && missing[0] === "<probe failed>") {
     out.push({ name: label, status: "warn", detail: "probe failed" });
@@ -340,8 +344,7 @@ async function main() {
 
   const s = summarize(checks);
   console.log(
-    `\n${s.ok} ok, ${s.warned} warning(s), ${s.failed} failure(s)` +
-      (s.skipped ? `, ${s.skipped} skipped` : "")
+    `\n${s.ok} ok, ${s.warned} warning(s), ${s.failed} failure(s)` + (s.skipped ? `, ${s.skipped} skipped` : ""),
   );
   if (s.exitCode > 0) console.log("Environment has failures — resolve them above.");
   else if (s.warned > 0) console.log("Environment healthy; review warnings above.");
@@ -352,5 +355,8 @@ async function main() {
 
 // Only run when invoked directly, so the pure helpers can be imported in tests.
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((e) => { console.error(e); process.exit(1); });
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
 }

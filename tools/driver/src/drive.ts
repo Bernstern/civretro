@@ -1,10 +1,11 @@
-import { CDP } from "./cdp.js";
-import { readLSJson } from "./sqlite.js";
-import { exitToShell } from "./exitflow.js";
-import { writeFileSync, mkdirSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
+import { CDP } from "./cdp.js";
+import { exitToShell } from "./exitflow.js";
+import { readLSJson } from "./sqlite.js";
 
-const MANIFEST_DIR = "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII/ModUserData/civretro";
+const MANIFEST_DIR =
+  "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII/ModUserData/civretro";
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -24,7 +25,8 @@ function parseArgs() {
   const argv = process.argv.slice(2);
   const get = (flag: string, def: string) => {
     const i = argv.indexOf(flag);
-    return i >= 0 && argv[i + 1] ? argv[i + 1]! : def;
+    const next = i >= 0 ? argv[i + 1] : undefined;
+    return next ?? def;
   };
   const turns = parseInt(get("--turns", "10"), 10);
   // Default timeout: 8s/turn + 90s buffer. Online speed at 2 players runs ~4s/turn;
@@ -33,10 +35,10 @@ function parseArgs() {
   const timeoutS = parseInt(get("--timeout", String(defaultTimeoutS)), 10);
   return {
     turns,
-    players:   parseInt(get("--players", "2"), 10),
-    speed:     get("--speed",    "online"),
-    mapSize:   get("--map-size", "tiny"),
-    seed:      argv.includes("--seed") ? parseInt(get("--seed", "0"), 10) : null,
+    players: parseInt(get("--players", "2"), 10),
+    speed: get("--speed", "online"),
+    mapSize: get("--map-size", "tiny"),
+    seed: argv.includes("--seed") ? parseInt(get("--seed", "0"), 10) : null,
     timeoutMs: timeoutS * 1000,
   };
 }
@@ -65,8 +67,8 @@ async function connectWithRetry(maxMs: number): Promise<CDP> {
   }
   throw new Error(
     `Could not connect to Civ 7 CDP after ${maxMs / 1000}s.\n` +
-    `  Is Civ 7 running? Add -dev to Steam launch options:\n` +
-    `  Steam → right-click Civ 7 → Properties → Launch Options → -dev`
+      `  Is Civ 7 running? Add -dev to Steam launch options:\n` +
+      `  Steam → right-click Civ 7 → Properties → Launch Options → -dev`,
   );
 }
 
@@ -86,24 +88,24 @@ async function tryEval<T>(cdp: CDP, js: string, fallback: T): Promise<T> {
 // ---------------------------------------------------------------------------
 
 interface HarnessConfig {
-  turns:     number;  // global turn target (0 = unlimited)
-  observeAs: number;  // player index to observe as (-1 = omniscient)
-  returnAs:  number;  // player index to return control to when done
-  runId:     string;  // unique per-launch; harness uses it to detect a fresh game
+  turns: number; // global turn target (0 = unlimited)
+  observeAs: number; // player index to observe as (-1 = omniscient)
+  returnAs: number; // player index to return control to when done
+  runId: string; // unique per-launch; harness uses it to detect a fresh game
 }
 
 interface HarnessState {
-  runId:       string;  // matches HarnessConfig.runId; harness resets turnsPlayed if mismatch
+  runId: string; // matches HarnessConfig.runId; harness resets turnsPlayed if mismatch
   turnsPlayed: number;
 }
 
 interface GameOverSignal {
-  sessionId:   string | null;
-  reason:      string;
-  ageTurn:     number | null;
-  globalTurn:  number | null;
-  ts:          number;
-  runId?:      string;  // present in harness v2+; used to reject stale signals
+  sessionId: string | null;
+  reason: string;
+  ageTurn: number | null;
+  globalTurn: number | null;
+  ts: number;
+  runId?: string; // present in harness v2+; used to reject stale signals
 }
 
 function generateRunId(): string {
@@ -126,16 +128,16 @@ async function removeLS(cdp: CDP, key: string): Promise<void> {
 
 interface LaunchContext {
   config: HarnessConfig;
-  state:  HarnessState;
+  state: HarnessState;
 }
 
 async function configureAndLaunch(cdp: CDP, args: ReturnType<typeof parseArgs>): Promise<LaunchContext> {
   const runId = generateRunId();
 
   const config: HarnessConfig = {
-    turns:     args.turns,
+    turns: args.turns,
     observeAs: -1,
-    returnAs:  0,
+    returnAs: 0,
     runId,
   };
 
@@ -144,19 +146,23 @@ async function configureAndLaunch(cdp: CDP, args: ReturnType<typeof parseArgs>):
     turnsPlayed: 0,
   };
 
-  await setLS(cdp, "civretro:config",        config);
+  await setLS(cdp, "civretro:config", config);
   await setLS(cdp, "civretro:harness_state", state);
   await removeLS(cdp, "civretro:game_over");
   await setLS(cdp, "civretro:debug", "1");
   log(`localStorage written (runId=${runId})`);
 
   const speedMap: Record<string, string> = {
-    online: "GAMESPEED_ONLINE", quick: "GAMESPEED_QUICK",
-    standard: "GAMESPEED_STANDARD", epic: "GAMESPEED_EPIC",
+    online: "GAMESPEED_ONLINE",
+    quick: "GAMESPEED_QUICK",
+    standard: "GAMESPEED_STANDARD",
+    epic: "GAMESPEED_EPIC",
   };
   const sizeMap: Record<string, string> = {
-    tiny: "MAPSIZE_TINY", small: "MAPSIZE_SMALL",
-    standard: "MAPSIZE_STANDARD", large: "MAPSIZE_LARGE",
+    tiny: "MAPSIZE_TINY",
+    small: "MAPSIZE_SMALL",
+    standard: "MAPSIZE_STANDARD",
+    large: "MAPSIZE_LARGE",
   };
 
   const speed = speedMap[args.speed];
@@ -169,7 +175,7 @@ async function configureAndLaunch(cdp: CDP, args: ReturnType<typeof parseArgs>):
 
   if (args.seed != null) {
     await cdp.eval(
-      `Configuration.editMap().setMapSeed(${args.seed}); Configuration.editGame().setGameSeed(${args.seed});`
+      `Configuration.editMap().setMapSeed(${args.seed}); Configuration.editGame().setGameSeed(${args.seed});`,
     );
   }
   await cdp.eval(`Configuration.editGame().setGameSpeedType("${speed}")`);
@@ -209,7 +215,7 @@ async function waitForGameReady(maxMs: number): Promise<CDP> {
       const ready = await tryEval<boolean>(
         cdp,
         `typeof Game !== 'undefined' && typeof Game.turn !== 'undefined'`,
-        false
+        false,
       );
       if (ready) {
         log("game ready");
@@ -228,7 +234,9 @@ async function waitForGameReady(maxMs: number): Promise<CDP> {
 // ---------------------------------------------------------------------------
 
 async function activateAutoplay(cdp: CDP): Promise<string> {
-  return tryEval<string>(cdp, `
+  return tryEval<string>(
+    cdp,
+    `
     (function() {
       try {
         if (typeof Autoplay === 'undefined') return 'unavailable';
@@ -241,7 +249,9 @@ async function activateAutoplay(cdp: CDP): Promise<string> {
         return (was ? 'already-active' : 'activated') + ':' + Autoplay.isActive;
       } catch(e) { return 'err:' + e.message; }
     })()
-  `, "unavailable");
+  `,
+    "unavailable",
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -249,7 +259,9 @@ async function activateAutoplay(cdp: CDP): Promise<string> {
 // ---------------------------------------------------------------------------
 
 async function dismissNotifications(cdp: CDP): Promise<number> {
-  const raw = await tryEval<string>(cdp, `
+  const raw = await tryEval<string>(
+    cdp,
+    `
     (function() {
       try {
         var out = [];
@@ -274,10 +286,11 @@ async function dismissNotifications(cdp: CDP): Promise<number> {
         return JSON.stringify(out);
       } catch(e) { return JSON.stringify([]); }
     })()
-  `, "[]");
+  `,
+    "[]",
+  );
 
-  const notifications: Array<{ nid: number; type: string; summary: string; dismissed: boolean }> =
-    JSON.parse(raw);
+  const notifications: Array<{ nid: number; type: string; summary: string; dismissed: boolean }> = JSON.parse(raw);
 
   let dismissed = 0;
   for (const n of notifications) {
@@ -297,20 +310,16 @@ async function dismissNotifications(cdp: CDP): Promise<number> {
 // ---------------------------------------------------------------------------
 
 interface RecorderIndex {
-  sessionId:  string;
-  turns:      number[];
-  latest:     number;   // globalTurn of last recorded turn (continuous across ages)
-  totalTurns: number;   // same as latest; kept for compat
+  sessionId: string;
+  turns: number[];
+  latest: number; // globalTurn of last recorded turn (continuous across ages)
+  totalTurns: number; // same as latest; kept for compat
 }
 
 function readRecorderIndex(): RecorderIndex | null {
   const v = readLSJson<RecorderIndex>("civretro:index");
-  if (
-    !v ||
-    typeof v.sessionId   !== "string" ||
-    typeof v.latest      !== "number" ||
-    typeof v.totalTurns  !== "number"
-  ) return null;
+  if (!v || typeof v.sessionId !== "string" || typeof v.latest !== "number" || typeof v.totalTurns !== "number")
+    return null;
   return v;
 }
 
@@ -344,15 +353,15 @@ function finalizeHistory(
 }
 
 interface SessionEntry {
-  sessionId:   string;
+  sessionId: string;
   globalStart: number;
-  globalEnd:   number;
+  globalEnd: number;
 }
 
 interface PollResult {
-  turns:    number;
-  reason:   string;
-  elapsed:  number;
+  turns: number;
+  reason: string;
+  elapsed: number;
   sessions: SessionEntry[];
 }
 
@@ -369,16 +378,16 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
   const priorSession = readRecorderIndex()?.sessionId ?? null;
 
   let lastProgressAt = Date.now();
-  let lastRecordedTurn = -1;       // global turns (accumulated across ages)
+  let lastRecordedTurn = -1; // global turns (accumulated across ages)
   let lastAutoplayState = "";
 
   // Age-transition accumulator: each age creates a new recorder session and
   // resets idx.latest back to 1. We sum up completed-age turn counts so that
   // lastRecordedTurn always reflects true global turns across all ages.
-  let accumulatedTurns = 0;        // sum of turns from all completed ages
+  let accumulatedTurns = 0; // sum of turns from all completed ages
   let activeSession: string | null = null;
-  let activeSessionMax = 0;        // highest idx.latest seen in the current age
-  let sessionStartGlobal = 1;      // globalTurn when current session began
+  let activeSessionMax = 0; // highest idx.latest seen in the current age
+  let sessionStartGlobal = 1; // globalTurn when current session began
   const sessionHistory: SessionEntry[] = [];
 
   while (Date.now() < deadline) {
@@ -422,12 +431,13 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
       if (targetTurns > 0 && lastRecordedTurn >= targetTurns) {
         log(`turn target reached (${lastRecordedTurn}/${targetTurns}) — stopping autoplay`);
         await tryEval(cdp, `try { Autoplay.setActive(false); } catch(e) {}`);
-        await sleep(1500);  // let AutoplayEnded fire and harness write game_over
+        await sleep(1500); // let AutoplayEnded fire and harness write game_over
         const go = readGameOver(runId);
         const finalTurns = go?.globalTurn ?? lastRecordedTurn;
         const finalSessions = finalizeHistory(sessionHistory, activeSession, sessionStartGlobal, finalTurns);
         if (go) {
-          if (go.globalTurn == null) log(`WARNING: game_over has no globalTurn — using recorder count ${lastRecordedTurn}`);
+          if (go.globalTurn == null)
+            log(`WARNING: game_over has no globalTurn — using recorder count ${lastRecordedTurn}`);
           log(`game over: reason=${go.reason} globalTurn=${finalTurns}`);
           return { turns: finalTurns, reason: go.reason, elapsed: Date.now() - start, sessions: finalSessions };
         }
@@ -440,7 +450,8 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
     if (gameOver) {
       const finalTurns = gameOver.globalTurn ?? lastRecordedTurn;
       const finalSessions = finalizeHistory(sessionHistory, activeSession, sessionStartGlobal, finalTurns);
-      if (gameOver.globalTurn == null) log(`WARNING: game_over has no globalTurn — using recorder count ${lastRecordedTurn}`);
+      if (gameOver.globalTurn == null)
+        log(`WARNING: game_over has no globalTurn — using recorder count ${lastRecordedTurn}`);
       log(`game over: reason=${gameOver.reason} globalTurn=${finalTurns}`);
       return { turns: finalTurns, reason: gameOver.reason, elapsed: Date.now() - start, sessions: finalSessions };
     }
@@ -450,9 +461,9 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
       log(`WARNING: no recorder progress for ${Math.round(hangMs / 1000)}s — aborting`);
       const finalTurns = lastRecordedTurn >= 0 ? lastRecordedTurn : 0;
       return {
-        turns:    finalTurns,
-        reason:   "hang_detected",
-        elapsed:  Date.now() - start,
+        turns: finalTurns,
+        reason: "hang_detected",
+        elapsed: Date.now() - start,
         sessions: finalizeHistory(sessionHistory, activeSession, sessionStartGlobal, finalTurns),
       };
     }
@@ -460,9 +471,9 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
 
   const finalTurns = lastRecordedTurn >= 0 ? lastRecordedTurn : 0;
   return {
-    turns:    finalTurns,
-    reason:   "timeout",
-    elapsed:  Date.now() - start,
+    turns: finalTurns,
+    reason: "timeout",
+    elapsed: Date.now() - start,
     sessions: finalizeHistory(sessionHistory, activeSession, sessionStartGlobal, finalTurns),
   };
 }
@@ -473,7 +484,9 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
 
 async function main() {
   const args = parseArgs();
-  log(`civretro driver — turns=${args.turns} players=${args.players} speed=${args.speed} map=${args.mapSize} timeout=${Math.round(args.timeoutMs / 1000)}s${args.seed != null ? ` seed=${args.seed}` : ""}`);
+  log(
+    `civretro driver — turns=${args.turns} players=${args.players} speed=${args.speed} map=${args.mapSize} timeout=${Math.round(args.timeoutMs / 1000)}s${args.seed != null ? ` seed=${args.seed}` : ""}`,
+  );
 
   log("connecting to Civ 7...");
   let cdp = await connectWithRetry(60_000);
@@ -487,8 +500,8 @@ async function main() {
 
   const ctx = await configureAndLaunch(cdp, args);
   const config = ctx.config;
-  const state  = ctx.state;
-  const runId  = config.runId;
+  const state = ctx.state;
+  const runId = config.runId;
   await cdp.close();
   cdp = await waitForGameReady(120_000);
 
@@ -497,7 +510,7 @@ async function main() {
   // in-memory cache can start stale. Re-writing here ensures the harness sees
   // the correct values regardless of cache behavior.
   log(`applying harness config in game context (runId=${runId})...`);
-  await setLS(cdp, "civretro:config",        config);
+  await setLS(cdp, "civretro:config", config);
   await setLS(cdp, "civretro:harness_state", state);
   await removeLS(cdp, "civretro:game_over");
   const verifyGO = await tryEval<string | null>(cdp, `localStorage.getItem('civretro:game_over')`, null);
@@ -526,9 +539,11 @@ async function main() {
     try {
       mkdirSync(MANIFEST_DIR, { recursive: true });
       writeFileSync(join(MANIFEST_DIR, `${runId}.json`), JSON.stringify(manifest, null, 2));
-      log(`manifest: ${result.sessions.length} session(s) → ${result.sessions.map(s => `${s.sessionId}[${s.globalStart}-${s.globalEnd}]`).join(", ")}`);
-    } catch (e: any) {
-      log(`WARNING: failed to write manifest: ${e.message}`);
+      log(
+        `manifest: ${result.sessions.length} session(s) → ${result.sessions.map((s) => `${s.sessionId}[${s.globalStart}-${s.globalEnd}]`).join(", ")}`,
+      );
+    } catch (e) {
+      log(`WARNING: failed to write manifest: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -545,15 +560,20 @@ async function main() {
   } else {
     log(
       "ERROR: game did NOT return to main menu — autoplay may still be running; " +
-        "run `npm run exit` or check the game"
+        "run `npm run exit` or check the game",
     );
   }
 
-  log(`done — turns=${result.turns} reason=${result.reason} elapsed=${Math.round(result.elapsed / 1000)}s exit=${exitResult.ok ? "ok" : "FAILED"}`);
+  log(
+    `done — turns=${result.turns} reason=${result.reason} elapsed=${Math.round(result.elapsed / 1000)}s exit=${exitResult.ok ? "ok" : "FAILED"}`,
+  );
 
   if (!exitResult.ok) {
     process.exitCode = 2;
   }
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

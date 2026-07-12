@@ -1,8 +1,7 @@
 // Shared filesystem + CDP locations for the Civ 7 install.
 // Centralized here so the driver commands don't each re-hardcode them.
 
-const CIV_ROOT =
-  "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII";
+const CIV_ROOT = "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII";
 
 export const DB_PATH = `${CIV_ROOT}/LocalStorage.sqlite`;
 export const MANIFEST_DIR = `${CIV_ROOT}/ModUserData/civretro`;

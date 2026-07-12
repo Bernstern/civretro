@@ -20,10 +20,10 @@ export interface CdpLike {
 }
 
 export interface ExitOptions {
-  attempts?: number;               // exit-call rounds to try (default 3)
-  evalTimeoutMs?: number;          // timeout for the exitToMainMenu call (default 10s)
-  pollMs?: number;                 // delay between isInShell polls (default 2s)
-  settleMs?: number;                // max time to poll per round (default 20s)
+  attempts?: number; // exit-call rounds to try (default 3)
+  evalTimeoutMs?: number; // timeout for the exitToMainMenu call (default 10s)
+  pollMs?: number; // delay between isInShell polls (default 2s)
+  settleMs?: number; // max time to poll per round (default 20s)
   sleep?: (ms: number) => Promise<void>; // injectable so tests run instantly
 }
 

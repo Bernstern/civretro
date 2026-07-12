@@ -2,9 +2,9 @@
 // Safety: aborts if CDP is reachable (game is running).
 // Usage: npx tsx src/wipe.ts [--force]
 
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import Database from "better-sqlite3";
-import { existsSync, readdirSync, rmSync, statSync } from "fs";
-import { join } from "path";
 import { CDP } from "./cdp.js";
 import { DB_PATH, MANIFEST_DIR, ORIGIN } from "./paths.js";
 
@@ -35,9 +35,9 @@ async function main() {
   const db = new Database(DB_PATH);
   let keysDeleted = 0;
   try {
-    const rows = db
-      .prepare(`SELECT key FROM "Values" WHERE id = ? AND key LIKE 'civretro:%'`)
-      .all(ORIGIN) as { key: string }[];
+    const rows = db.prepare(`SELECT key FROM "Values" WHERE id = ? AND key LIKE 'civretro:%'`).all(ORIGIN) as {
+      key: string;
+    }[];
 
     if (rows.length === 0) {
       console.log("No civretro keys found in LocalStorage.sqlite.");
@@ -61,9 +61,7 @@ async function main() {
       const beforeMb = statSync(DB_PATH).size / 1024 / 1024;
       db.exec("VACUUM");
       const afterMb = statSync(DB_PATH).size / 1024 / 1024;
-      console.log(
-        `Reclaimed space (VACUUM): ${beforeMb.toFixed(1)} MB -> ${afterMb.toFixed(1)} MB`,
-      );
+      console.log(`Reclaimed space (VACUUM): ${beforeMb.toFixed(1)} MB -> ${afterMb.toFixed(1)} MB`);
     }
   } finally {
     db.close();
@@ -72,7 +70,7 @@ async function main() {
   // Wipe manifests
   let manifestsDeleted = 0;
   if (existsSync(MANIFEST_DIR)) {
-    const files = readdirSync(MANIFEST_DIR).filter(f => f.endsWith(".json"));
+    const files = readdirSync(MANIFEST_DIR).filter((f) => f.endsWith(".json"));
     if (files.length === 0) {
       console.log("No manifests found.");
     } else if (!force) {
@@ -91,4 +89,7 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(e.message); process.exit(1); });
+main().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

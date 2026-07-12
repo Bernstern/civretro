@@ -12,8 +12,6 @@
 
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { listCivretroKeys } from "./sqlite.js";
-import { MANIFEST_DIR } from "./paths.js";
 import { type Check, summarize } from "./doctor.js";
 import {
   checkInvariants,
@@ -26,7 +24,15 @@ import {
   type TurnKey,
   type ValidationInput,
 } from "./invariants.js";
-import { stitchSessions, type ObservedIndex, type SessionFacts, type SessionMetaV2, type StitchInput } from "./stitch.js";
+import { MANIFEST_DIR } from "./paths.js";
+import { listCivretroKeys } from "./sqlite.js";
+import {
+  type ObservedIndex,
+  type SessionFacts,
+  type SessionMetaV2,
+  type StitchInput,
+  stitchSessions,
+} from "./stitch.js";
 
 // ---------------------------------------------------------------------------
 // Args
@@ -298,9 +304,7 @@ function main() {
 
   for (const c of invariantChecks) printCheck(c);
 
-  console.log(
-    `\nStitching: ${stitchInput.sessions.length} session(s) forming ${stitchResult.games.length} game(s)`,
-  );
+  console.log(`\nStitching: ${stitchInput.sessions.length} session(s) forming ${stitchResult.games.length} game(s)`);
   for (const c of stitchChecks) printCheck(c);
 
   const s = summarize(checks);

@@ -11,7 +11,9 @@
     "wipe": "tsx src/wipe.ts",
     "validate": "tsx src/validate.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "biome check src",
+    "lint:fix": "biome check --write src"
   },
   "dependencies": {
     "@types/better-sqlite3": "^7.6.13",
@@ -19,6 +21,7 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.5.3",
     "@types/ws": "^8.5.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0",

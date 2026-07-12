@@ -46,7 +46,10 @@ export class CDP {
         const p = this.pending.get(msg.id);
         if (!p) return;
         this.pending.delete(msg.id);
-        if (msg.error) { p.reject(new Error(msg.error.message)); return; }
+        if (msg.error) {
+          p.reject(new Error(msg.error.message));
+          return;
+        }
         p.resolve(extractValue(msg.result?.result));
       });
     });
@@ -63,6 +66,7 @@ export class CDP {
 
   async eval<T = unknown>(js: string, timeoutMs = 10_000): Promise<T> {
     if (!this.ws) throw new Error("not connected");
+    const ws = this.ws;
     const id = ++this.id;
     const result = await new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -72,11 +76,13 @@ export class CDP {
           reject(new Error(`CDP eval timeout (${timeoutMs}ms)`));
         }
       }, timeoutMs);
-      this.ws!.send(JSON.stringify({
-        id,
-        method: "Runtime.evaluate",
-        params: { expression: js, returnByValue: true },
-      }));
+      ws.send(
+        JSON.stringify({
+          id,
+          method: "Runtime.evaluate",
+          params: { expression: js, returnByValue: true },
+        }),
+      );
     });
     return result as T;
   }

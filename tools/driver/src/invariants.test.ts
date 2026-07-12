@@ -7,7 +7,7 @@
  * validate`, not mocked here.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { summarize } from "./doctor.js";
 import {
   checkInvariants,
@@ -170,7 +170,11 @@ describe("checkInvariants — unparseable snapshot", () => {
     input.sessions = [
       {
         sessionId: "sabc123",
-        turns: [{ n: 1, ok: true }, { n: 2, ok: false }, { n: 3, ok: true }],
+        turns: [
+          { n: 1, ok: true },
+          { n: 2, ok: false },
+          { n: 3, ok: true },
+        ],
       },
     ];
 
@@ -426,7 +430,16 @@ describe("checkInvariants — manifest overshoot", () => {
       },
     ];
     // Bump s2's local turns well past its claimed width of 16 (70..85).
-    input.sessions = [session("s1", Array.from({ length: 69 }, (_, i) => i + 1)), session("s2", Array.from({ length: 58 }, (_, i) => i + 1))];
+    input.sessions = [
+      session(
+        "s1",
+        Array.from({ length: 69 }, (_, i) => i + 1),
+      ),
+      session(
+        "s2",
+        Array.from({ length: 58 }, (_, i) => i + 1),
+      ),
+    ];
 
     const checks = checkInvariants(input);
     const overshoot = checks.find((c) => c.name === "manifest run5.json: session s2");
@@ -555,7 +568,13 @@ describe("checkStitching", () => {
   it("reports one ok check per clean game and skips when nothing to stitch", () => {
     const result: StitchResult = {
       games: [
-        { sessions: [{ sessionId: "sA", edge: "root" }, { sessionId: "sB", edge: "age_transition" }], warnings: [] },
+        {
+          sessions: [
+            { sessionId: "sA", edge: "root" },
+            { sessionId: "sB", edge: "age_transition" },
+          ],
+          warnings: [],
+        },
         { sessions: [{ sessionId: "sC", edge: "root" }], warnings: [] },
       ],
       orphans: [],
