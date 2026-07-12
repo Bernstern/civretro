@@ -77,14 +77,85 @@ function generateRunId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
+// Minimal structural type so localStorage helpers (and scrubControlKeys
+// below) can be exercised in unit tests against a fake CDP without a real
+// WebSocket connection. The real CDP class (cdp.ts) satisfies this without
+// change.
+interface EvalLike {
+  eval<T = unknown>(js: string, timeoutMs?: number): Promise<T>;
+}
+
+// EvalLike plus close() — what a fresh-connect factory hands back. Kept
+// structural (rather than the concrete CDP class) so scrubControlKeys stays
+// unit-testable against a fake socket.
+interface CloseableEvalLike extends EvalLike {
+  close(): Promise<void>;
+}
+
 // Set a localStorage key inside the Civ 7 JS context.
 // Double-stringify so the value arrives as a JS string literal regardless of content.
-async function setLS(cdp: CDP, key: string, value: unknown): Promise<void> {
+async function setLS(cdp: EvalLike, key: string, value: unknown): Promise<void> {
   await cdp.eval(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(value))})`);
 }
 
-async function removeLS(cdp: CDP, key: string): Promise<void> {
+async function removeLS(cdp: EvalLike, key: string): Promise<void> {
   await cdp.eval(`localStorage.removeItem(${JSON.stringify(key)})`);
+}
+
+// ---------------------------------------------------------------------------
+// Control-key scrub — run at the end of every drive, success or failure, so
+// a stale civretro:config / civretro:harness_state row can never poison a
+// later human game's session identity.
+//
+// Overwrite, never removeItem: localStorage.removeItem only clears the
+// Coherent Gameface in-context cache — the row SURVIVES in
+// LocalStorage.sqlite (see .claude/rules/mods.md's key-blind-getItem note:
+// writes persist to sqlite under their true key regardless of in-context
+// read/clear behavior). A later human game resolves civretro:config through
+// that same sqlite-backed, key-blind slot-0 read, so a leftover
+// driver-shaped config would still be visible to it even after removeItem.
+// Writing sqlite directly while the game runs is forbidden (corruption
+// risk), so overwriting via setItem from inside the live context is the only
+// safe cleanup. `{}` is deliberate, not arbitrary: it fails the harness's
+// isDriverConfig() shape gate (no numeric turns/observeAs/returnAs, no
+// string runId) so a resumed human game stays passive, and the recorder's
+// `(cfg && cfg.runId) || null` read yields a null configRunId — exactly the
+// human-game shape.
+//
+// Best-effort on two sockets: the one we're already holding (cheap, usually
+// fine) and, if a fresh-connect factory is available, a freshly-connected
+// one too — the held socket may be dead post-transition (see
+// reconnectAfterAgeTransition above and exitflow.ts's module header for the
+// full F2/F12 story), so only a fresh connect is guaranteed to bind the
+// live, current execution context. Never throws.
+export async function scrubControlKeys(held: EvalLike, connect?: () => Promise<CloseableEvalLike>): Promise<void> {
+  const scrub = (target: EvalLike) =>
+    Promise.all([setLS(target, "civretro:config", {}), setLS(target, "civretro:harness_state", {})]);
+
+  try {
+    await scrub(held);
+  } catch {
+    // ignore — held socket may be evaluating into a dead post-transition
+    // context; the fresh-socket attempt below is what actually matters.
+  }
+
+  if (!connect) return;
+  let fresh: CloseableEvalLike | null = null;
+  try {
+    fresh = await connect();
+    await scrub(fresh);
+  } catch {
+    // ignore — no fresh socket available right now, or the eval failed;
+    // this whole function is best-effort cleanup, never fatal.
+  } finally {
+    if (fresh) {
+      try {
+        await fresh.close();
+      } catch {
+        // ignore — best-effort cleanup
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -556,7 +627,15 @@ async function main() {
   // new context is still initializing and the eval throws or times out. Don't
   // trust a single fire-and-forget call: retry and verify on a fresh socket
   // before declaring success (see exitflow.ts).
-  const exitResult = await exitToShell(cdpHolder.cdp, freshConnect);
+  let exitResult: Awaited<ReturnType<typeof exitToShell>>;
+  try {
+    exitResult = await exitToShell(cdpHolder.cdp, freshConnect);
+  } finally {
+    // Runs on every exit path — success or failure — so a stale driver
+    // config can never survive this drive (see scrubControlKeys above).
+    await scrubControlKeys(cdpHolder.cdp, freshConnect);
+    log("config scrubbed (best-effort)");
+  }
   await cdpHolder.cdp.close();
 
   if (exitResult.ok) {
@@ -577,7 +656,11 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? (e.stack ?? e.message) : e);
-  process.exit(1);
-});
+// Only run when invoked directly, so scrubControlKeys/etc. stay importable
+// in tests without kicking off a real drive (see doctor.ts/validate.ts).
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => {
+    console.error(e instanceof Error ? (e.stack ?? e.message) : e);
+    process.exit(1);
+  });
+}
