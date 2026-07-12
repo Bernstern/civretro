@@ -10,13 +10,20 @@
  * createHarness() is a pure factory — each call gets a fresh closure.
  */
 
-import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
+import {
+  type DriverConfig,
+  loadMod,
+  type MockEngineBase,
+  type MockLocalStorage,
+  makeConfig,
+  makeEngineBase,
+  makeLocalStorage,
+} from "./test-utils.js";
 
-const require = createRequire(import.meta.url);
-const { createHarness } = require("../../../mod/civretro-harness/ui/autoplay-harness.js") as {
-  createHarness: (deps: HarnessDeps) => void;
-};
+const { createHarness } = loadMod<{ createHarness: (deps: HarnessDeps) => void }>(
+  "../../../mod/civretro-harness/ui/autoplay-harness.js",
+);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -29,18 +36,9 @@ interface MockAutoplay {
   setObserveAsPlayer: ReturnType<typeof vi.fn>;
 }
 
-interface MockEngine {
-  on: ReturnType<typeof vi.fn>;
+interface MockEngine extends MockEngineBase {
   whenReady: Promise<void>;
-  trigger: (event: string, ...args: unknown[]) => void;
   resolveReady: () => void;
-}
-
-interface MockLocalStorage {
-  getItem: ReturnType<typeof vi.fn>;
-  setItem: ReturnType<typeof vi.fn>;
-  removeItem: ReturnType<typeof vi.fn>;
-  store: Record<string, string>;
 }
 
 interface HarnessDeps {
@@ -71,39 +69,14 @@ function makeAutoplay(isActive = false): MockAutoplay {
 }
 
 function makeEngine(): MockEngine {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
   let resolveReady!: () => void;
   const whenReady = new Promise<void>((res) => {
     resolveReady = res;
   });
   return {
-    on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
-      let list = handlers[event];
-      if (!list) {
-        list = [];
-        handlers[event] = list;
-      }
-      list.push(fn);
-    }),
+    ...makeEngineBase(),
     whenReady,
-    trigger: (event: string, ...args: unknown[]) => {
-      for (const fn of handlers[event] ?? []) fn(...args);
-    },
     resolveReady: () => resolveReady(),
-  };
-}
-
-function makeLocalStorage(initial: Record<string, string> = {}): MockLocalStorage {
-  const store: Record<string, string> = { ...initial };
-  return {
-    getItem: vi.fn((k: string) => store[k] ?? null),
-    setItem: vi.fn((k: string, v: string) => {
-      store[k] = v;
-    }),
-    removeItem: vi.fn((k: string) => {
-      delete store[k];
-    }),
-    store,
   };
 }
 
@@ -119,8 +92,8 @@ function makeDeps(overrides: Partial<HarnessDeps> = {}, lsInit: Record<string, s
   };
 }
 
-function config(turns = 10, extra: Record<string, unknown> = {}) {
-  return JSON.stringify({ turns, runId: "run1", observeAs: -1, returnAs: 0, ...extra });
+function config(turns = 10, extra: Partial<DriverConfig> = {}) {
+  return makeConfig({ turns, ...extra });
 }
 
 function harnessState(turnsPlayed = 0, runId = "run1") {
@@ -130,6 +103,12 @@ function harnessState(turnsPlayed = 0, runId = "run1") {
 function gameOver(deps: HarnessDeps) {
   const raw = deps.localStorage.store["civretro:game_over"];
   return raw ? JSON.parse(raw) : null;
+}
+
+function harnessStateOf(deps: HarnessDeps): { turnsPlayed: number; runId?: string } {
+  const raw = deps.localStorage.store["civretro:harness_state"];
+  if (raw === undefined) throw new Error("civretro:harness_state not written");
+  return JSON.parse(raw);
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +135,7 @@ describe("arm() at eval time", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(0);
     expect(stored.runId).toBe("run-new");
     expect(deps.Autoplay.setActive).toHaveBeenCalledWith(true);
@@ -172,7 +151,7 @@ describe("arm() at eval time", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(4);
     expect(deps.Autoplay.setActive).toHaveBeenCalledWith(true);
   });
@@ -346,7 +325,7 @@ describe("TurnEnd counter", () => {
     deps.engine.trigger("TurnEnd");
     deps.engine.trigger("TurnEnd");
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(3);
     expect(gameOver(deps)).toBeNull();
   });
@@ -381,7 +360,6 @@ describe("TurnEnd counter", () => {
     deps.engine.trigger("TurnEnd");
     deps.engine.trigger("TurnEnd");
 
-    // harness_state should not have been written by TurnEnd
     expect(deps.localStorage.store["civretro:harness_state"]).toBe(beforeKeys["civretro:harness_state"]);
     expect(gameOver(deps)).toBeNull();
   });
@@ -523,7 +501,7 @@ describe("age transition", () => {
     // Verify 4 more TurnEnds triggers game_over
     for (let i = 0; i < 4; i++) deps.engine.trigger("TurnEnd");
     expect(gameOver(deps)).toMatchObject({ reason: "turn_limit" });
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(10);
   });
 
@@ -557,7 +535,7 @@ describe("runId stale state detection", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(5);
   });
 
@@ -571,7 +549,7 @@ describe("runId stale state detection", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(0);
     expect(stored.runId).toBe("new-run");
   });
@@ -587,7 +565,7 @@ describe("runId stale state detection", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(0);
     expect(deps.Autoplay.setActive).toHaveBeenCalledWith(true);
   });
@@ -604,7 +582,7 @@ describe("runId stale state detection", () => {
     );
     createHarness(deps);
 
-    const stored = JSON.parse(deps.localStorage.store["civretro:harness_state"]);
+    const stored = harnessStateOf(deps);
     expect(stored.turnsPlayed).toBe(0);
     expect("turns" in stored).toBe(false);
     expect(deps.Autoplay.setActive).toHaveBeenCalledWith(true);

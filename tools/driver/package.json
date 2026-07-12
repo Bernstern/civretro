@@ -12,6 +12,7 @@
     "validate": "tsx src/validate.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "lint": "biome check src",
     "lint:fix": "biome check --write src"
   },

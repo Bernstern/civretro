@@ -17,31 +17,26 @@
  *     with no localStorage/engine involved at all.
  */
 
-import { createRequire } from "module";
 import { describe, expect, it, vi } from "vitest";
+import {
+  type DriverConfig,
+  loadMod,
+  type MockEngineBase,
+  type MockLocalStorage,
+  makeConfig,
+  makeEngineBase,
+  makeLocalStorage,
+} from "./test-utils.js";
 
-const require = createRequire(import.meta.url);
-const { createRecorder, buildSnapshot } = require("../../../mod/civretro/ui/recorder.js") as {
+const { createRecorder, buildSnapshot } = loadMod<{
   createRecorder: (deps: RecorderDeps) => void;
   // biome-ignore lint/suspicious/noExplicitAny: buildSnapshot's return is a plain data bag inspected field-by-field in tests below.
   buildSnapshot: (api: BuildSnapshotApi) => any;
-};
+}>("../../../mod/civretro/ui/recorder.js");
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-interface MockEngine {
-  on: ReturnType<typeof vi.fn>;
-  trigger: (event: string, ...args: unknown[]) => void;
-}
-
-interface MockLocalStorage {
-  getItem: ReturnType<typeof vi.fn>;
-  setItem: ReturnType<typeof vi.fn>;
-  removeItem: ReturnType<typeof vi.fn>;
-  store: Record<string, string>;
-}
 
 interface MockGame {
   turn: number;
@@ -55,7 +50,7 @@ interface MockGame {
 interface RecorderDeps {
   localStorage: MockLocalStorage;
   Automation: { log: ReturnType<typeof vi.fn> };
-  engine: MockEngine;
+  engine: MockEngineBase;
   Game: MockGame;
   GameContext: { localPlayerID: number };
   Players: { getAliveMajorIds: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
@@ -92,33 +87,6 @@ interface BuildSnapshotApi {
 // ---------------------------------------------------------------------------
 // Mock factories
 // ---------------------------------------------------------------------------
-
-function makeEngine(): MockEngine {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  return {
-    on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
-      if (!handlers[event]) handlers[event] = [];
-      handlers[event].push(fn);
-    }),
-    trigger: (event: string, ...args: unknown[]) => {
-      for (const fn of handlers[event] ?? []) fn(...args);
-    },
-  };
-}
-
-function makeLocalStorage(initial: Record<string, string> = {}): MockLocalStorage {
-  const store: Record<string, string> = { ...initial };
-  return {
-    getItem: vi.fn((k: string) => store[k] ?? null),
-    setItem: vi.fn((k: string, v: string) => {
-      store[k] = v;
-    }),
-    removeItem: vi.fn((k: string) => {
-      delete store[k];
-    }),
-    store,
-  };
-}
 
 function makeGameplayMap(w = 2, h = 2) {
   return {
@@ -188,7 +156,7 @@ function makeDeps(overrides: Partial<RecorderDeps> = {}, lsInit: Record<string, 
   return {
     localStorage: makeLocalStorage(lsInit),
     Automation: { log: vi.fn() },
-    engine: makeEngine(),
+    engine: makeEngineBase(),
     Game: { turn: 1, age: "AGE_ANTIQUITY" },
     GameContext: { localPlayerID: 0 },
     Players: makePlayers([0, 1]),
@@ -210,8 +178,8 @@ function makeDeps(overrides: Partial<RecorderDeps> = {}, lsInit: Record<string, 
   };
 }
 
-function config(runId: string | null, extra: Record<string, unknown> = {}) {
-  return JSON.stringify({ runId, ...extra });
+function config(runId: string, extra: Partial<DriverConfig> = {}) {
+  return makeConfig({ runId, ...extra });
 }
 
 function index(fields: Record<string, unknown>) {

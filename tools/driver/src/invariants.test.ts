@@ -17,6 +17,7 @@ import {
   type ValidationInput,
 } from "./invariants.js";
 import type { StitchResult } from "./stitch.js";
+import { meta } from "./test-utils.js";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -57,18 +58,7 @@ function happyPathInput(): ValidationInput {
         sessionId: "sabc123",
         result: {
           kind: "ok",
-          value: {
-            v: 2,
-            recorder: "2.0.0",
-            id: "sabc123",
-            runId: "r1",
-            createdTs: 1000,
-            age: 12345,
-            startGameTurn: 1,
-            localPlayerId: 0,
-            isMP: false,
-            observed: null,
-          },
+          value: meta({ id: "sabc123", runId: "r1", createdTs: 1000, age: 12345 }),
         },
       },
     ],

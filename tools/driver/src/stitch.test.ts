@@ -7,30 +7,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { type ObservedIndex, type SessionFacts, type SessionMetaV2, stitchSessions } from "./stitch.js";
+import { type SessionFacts, stitchSessions } from "./stitch.js";
+import { meta, observed } from "./test-utils.js";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
 // ---------------------------------------------------------------------------
-
-function meta(overrides: Partial<SessionMetaV2> & { id: string }): SessionMetaV2 {
-  return {
-    v: 2,
-    recorder: "2.0.0",
-    runId: null,
-    createdTs: 0,
-    age: 1,
-    startGameTurn: 1,
-    localPlayerId: 0,
-    isMP: false,
-    observed: null,
-    ...overrides,
-  };
-}
-
-function observed(overrides: Partial<ObservedIndex> = {}): ObservedIndex {
-  return { sessionId: null, lastAge: null, totalTurns: null, ...overrides };
-}
 
 function facts(overrides: Partial<SessionFacts> & { sessionId: string }): SessionFacts {
   return {
