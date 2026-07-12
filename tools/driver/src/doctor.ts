@@ -8,43 +8,9 @@ import { accessSync, existsSync, constants as fsc, readdirSync, readFileSync } f
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { CDP } from "./cdp.js";
+import { type Check, printCheck, summarize } from "./check.js";
 import { CIVRETRO_MODS, MANIFEST_DIR, MODS_DIR } from "./paths.js";
 import { civretroKeyStats, dbFileInfo, integrityCheck, readLSJson } from "./sqlite.js";
-
-// ---------------------------------------------------------------------------
-// Check model
-// ---------------------------------------------------------------------------
-
-export type Status = "ok" | "warn" | "fail" | "skip";
-
-export interface Check {
-  name: string;
-  status: Status;
-  detail: string;
-  hint?: string; // shown for warn/fail to tell the user how to fix it
-}
-
-export interface Summary {
-  ok: number;
-  warned: number;
-  failed: number;
-  skipped: number;
-  exitCode: number;
-}
-
-// Pure: fold a list of checks into counts + an exit code. A failure is fatal
-// (exit 1); warnings and skips are not. Kept side-effect-free for unit tests.
-export function summarize(checks: Check[]): Summary {
-  const s: Summary = { ok: 0, warned: 0, failed: 0, skipped: 0, exitCode: 0 };
-  for (const c of checks) {
-    if (c.status === "ok") s.ok++;
-    else if (c.status === "warn") s.warned++;
-    else if (c.status === "fail") s.failed++;
-    else s.skipped++;
-  }
-  s.exitCode = s.failed > 0 ? 1 : 0;
-  return s;
-}
 
 const MB = 1024 * 1024;
 const fmtMB = (bytes: number) => `${(bytes / MB).toFixed(1)} MB`;
@@ -314,19 +280,6 @@ async function checkLiveGame(): Promise<Check[]> {
 
   await cdp.close();
   return out;
-}
-
-// ---------------------------------------------------------------------------
-// Output
-// ---------------------------------------------------------------------------
-
-const ICON: Record<Status, string> = { ok: "✓", warn: "!", fail: "✗", skip: "–" };
-
-function printCheck(c: Check) {
-  console.log(`  ${ICON[c.status]} ${c.name.padEnd(20)} ${c.detail}`);
-  if (c.hint && (c.status === "fail" || c.status === "warn")) {
-    console.log(`      → ${c.hint}`);
-  }
 }
 
 async function main() {

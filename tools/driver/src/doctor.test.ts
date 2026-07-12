@@ -7,7 +7,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { type Check, checkNodeVersion, summarize } from "./doctor.js";
+import { type Check, summarize } from "./check.js";
+import { checkNodeVersion } from "./doctor.js";
 
 describe("checkNodeVersion", () => {
   it("passes for a new-enough major", () => {

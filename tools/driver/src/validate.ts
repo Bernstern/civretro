@@ -12,7 +12,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { type Check, summarize } from "./doctor.js";
+import { printCheck, summarize } from "./check.js";
 import {
   checkInvariants,
   checkStitching,
@@ -273,19 +273,6 @@ function buildAssembled(): Assembled {
   return { input, stitchInput: { sessions: facts } };
 }
 
-// ---------------------------------------------------------------------------
-// Output (mirrors doctor.ts's printCheck format)
-// ---------------------------------------------------------------------------
-
-const ICON: Record<Check["status"], string> = { ok: "✓", warn: "!", fail: "✗", skip: "–" };
-
-function printCheck(c: Check) {
-  console.log(`  ${ICON[c.status]} ${c.name.padEnd(28)} ${c.detail}`);
-  if (c.hint && (c.status === "fail" || c.status === "warn")) {
-    console.log(`      → ${c.hint}`);
-  }
-}
-
 function main() {
   const args = parseArgs();
   const { input, stitchInput } = buildAssembled();
@@ -302,10 +289,10 @@ function main() {
 
   console.log("civretro driver — validate\n");
 
-  for (const c of invariantChecks) printCheck(c);
+  for (const c of invariantChecks) printCheck(c, 28);
 
   console.log(`\nStitching: ${stitchInput.sessions.length} session(s) forming ${stitchResult.games.length} game(s)`);
-  for (const c of stitchChecks) printCheck(c);
+  for (const c of stitchChecks) printCheck(c, 28);
 
   const s = summarize(checks);
   console.log(

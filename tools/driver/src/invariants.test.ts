@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { summarize } from "./doctor.js";
+import { summarize } from "./check.js";
 import {
   checkInvariants,
   checkStitching,

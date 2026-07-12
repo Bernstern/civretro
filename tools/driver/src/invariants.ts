@@ -18,7 +18,7 @@
 // before schema v2 existed) keeps compiling and passing unchanged; missing
 // v2 data is treated as "not present" rather than a type error.
 
-import type { Check } from "./doctor.js";
+import type { Check } from "./check.js";
 import type { StitchResult } from "./stitch.js";
 
 // ---------------------------------------------------------------------------
