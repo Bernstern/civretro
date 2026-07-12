@@ -68,6 +68,20 @@ Config is read from `localStorage` key `civretro:config` (written by the launche
 }
 ```
 
+## Failsafe turn cap
+
+The driver's own turn limit (poll sqlite, stop Autoplay at target) is authoritative in normal
+operation. But if the driver process dies after launch, nothing else stops Autoplay — historically an
+orphaned game ran 1000+ turns past its target, corrupting `LocalStorage.sqlite`.
+
+As a backstop, the harness keeps a plain in-memory, context-local turn counter (deliberately not
+localStorage-backed, since Gameface's key-blind `getItem` can't be trusted for this — see
+`.claude/rules/mods.md`) alongside the global turn counter. If it exceeds `config.turns + max(10, 25%
+of config.turns)`, the harness force-stops Autoplay itself and writes `civretro:game_over` with
+`reason: "failsafe_cap"` — independent of whether the localStorage-backed turn-counting path is
+working. The counter resets at every age-boundary context reload, so the worst case is bounded per age
+context, not an unbounded runaway.
+
 ## Relationship to the civretro Recorder mod
 
 `civretro-harness` is **separate** from the main `civretro` (Recorder) mod. The Recorder captures and exports per-turn game state to `localStorage`. The Harness only provides the autonomous-game plumbing that makes unattended recording possible.

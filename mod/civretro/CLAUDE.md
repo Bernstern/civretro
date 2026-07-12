@@ -13,9 +13,11 @@ descriptor (`ShowInBrowser 1` — this is the one mod real users install).
 
 ## localStorage schema (v2, recorder 2.0.0)
 
+Canonical schema — `ui/recorder.js`'s header must match this table; update both together.
+
 | Key | Contents |
 | --- | --- |
-| `civretro:{sessionId}:meta` | `{ v: 2, recorder, id, runId, createdTs, age, startGameTurn, localPlayerId, isMP, observed }` — written once at session creation, never rewritten (not on resume, not by later sessions). `observed` is whatever `getItem("civretro:index")` returned at boot — kept as a diagnostic record, but Gameface's key-blind getItem (see `.claude/rules/mods.md`) means it is NOT a reliable predecessor link; the post-hoc stitcher chains sessions via runId + temporal/turn-continuity rules instead. |
+| `civretro:{sessionId}:meta` | `{ v: 2, recorder, id, runId, createdTs, age, startGameTurn, localPlayerId, isMP, observed }` — written once at session creation, never rewritten (not on resume, not by later sessions). `observed` is whatever `getItem("civretro:index")` returned at boot — a diagnostic record only, not a reliable predecessor link (`getItem` is key-blind, see `.claude/rules/mods.md`); the post-hoc stitcher chains sessions via runId + temporal/turn-continuity rules instead. |
 | `civretro:index` | `{ v: 2, sessionId, turns[], totalTurns, latest, lastTs, lastAge, ages[], runId? }` — latest-session pointer, rewritten every turn (v1 shape plus `v`). |
 | `civretro:{sessionId}:t:{N}` | Full omniscient snapshot for global turn N. |
 | `civretro:{sessionId}:map:{age}` | Terrain/resource/feature tile snapshot per age, namespaced by session (v1's `civretro:map:{age}` leaked across games). |

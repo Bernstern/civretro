@@ -6,4 +6,4 @@ Working here, also mind `.claude/rules/mods.md` (Coherent Gameface / LoadOrder /
 rules). The harness's whole approach — activate `Autoplay` at eval time so the game's own
 `if (Autoplay.isActive) return;` guards short-circuit the blocking screens — depends on those runtime
 facts. It is deployed only via `bash deploy-mod.sh --harness` (see `/deploy-mod`) and consumed by
-`/drive-game`.
+`/drive-game`. Also implements a failsafe turn cap — see README.

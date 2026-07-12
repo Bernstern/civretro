@@ -41,12 +41,9 @@ a reported state, not an error.
   (`ws://172.17.0.1:9444`); `localhost`/`127.0.0.1` will refuse. `172.17.0.1` is the WSL→Windows
   host-gateway and can differ per setup — resolve it rather than assuming, and never hardcode it in a
   new file (import from `paths.ts`).
-- **Gameface `localStorage.getItem` is key-blind** (probe-verified 2026-07-11 — see
-  `.claude/rules/mods.md` and `src/probe-ls.ts`): it returns the alphabetically-first cached key's
-  value for ANY requested key. In-game reads can never be trusted for cross-context signals; the
-  driver reads recorder state from **sqlite** (`sqlite.ts`), never via CDP-evaled `getItem`. Signals
-  like `civretro:game_over` must still carry the current `runId` + `reason` (see `readGameOver`), and
-  the sqlite copy is the only authoritative one.
+- **Gameface `localStorage.getItem` is key-blind** — mechanism in `.claude/rules/mods.md`. Never trust
+  a CDP-evaled `getItem`; the driver reads recorder state from **sqlite** (`sqlite.ts`), and
+  `civretro:game_over` must carry `runId` + `reason` (see `readGameOver`) — sqlite is authoritative.
 
 ## How a drive works
 Driver ↔ game contract runs through CDP `eval` and `localStorage`: the driver writes `civretro:config`

@@ -29,5 +29,12 @@ and writes a per-run session manifest under the install's `ModUserData/civretro/
 
 ## After
 - Recorder output lands in the game's `LocalStorage.sqlite`; read it read-only via `sqlite.ts` helpers.
+- From `tools/driver/`, run `pnpm run validate` to check data integrity and game stitching before
+  trusting the output — its failures/warnings are self-explanatory.
 - `pnpm exit` returns the game to the main menu; `pnpm wipe --force` clears civretro data +
   manifests (aborts if the game is still running).
+- Exit code from `pnpm drive`: `0` = completed and verified back at the main menu; `2` = the run
+  finished but did NOT verifiably return to the main menu (autoplay may still be running) — run
+  `pnpm run exit`, then `pnpm run doctor` to confirm state; `1` = the driver crashed.
+- The harness itself also has a failsafe turn cap in case the driver dies mid-run — see
+  `mod/civretro-harness/README.md`.

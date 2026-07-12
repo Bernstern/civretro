@@ -20,8 +20,8 @@ install.
   ```
 
 Notes:
-- The probe (`civretro-probe`) is not wired into `deploy-mod.sh`; deploy it by editing the script or
-  rsyncing its folder if you specifically need the API dump.
+- The probe (`civretro-probe`) is not wired into `deploy-mod.sh` — its deploy procedure lives in
+  `/probe-api`.
 - After deploying, Civ 7 must be (re)started, or the JS context reloaded, to pick up new mod scripts.
 - `pnpm run doctor` (in `tools/driver/`) verifies deployed mods match the repo (hash check) and flags
   stale files.

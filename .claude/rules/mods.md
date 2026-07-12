@@ -13,8 +13,9 @@ Each mod is a `<id>.modinfo` XML descriptor plus `ui/*.js` scripts, deployed int
   safely — do work at module eval time and re-arm on lifecycle events (`PostGameInitialization`,
   `GameStarted`, `GameAgeEnded`, …).
 - **Gameface is not standard V8.** Don't assume standard semantics; verify against the live engine
-  (`npm run probe-ls` in tools/driver, or a targeted drive).
-- **`localStorage.getItem` is KEY-BLIND** (probe-verified 2026-07-11, deterministic): for ANY requested
+  (`pnpm run probe-ls` in tools/driver, or a targeted drive).
+- **`localStorage.getItem` is KEY-BLIND** (probe-verified — deterministic, reproduced repeatedly; see
+  `pnpm run probe-ls` and the Notion technical notes): for ANY requested
   key it returns the value of the *alphabetically-first* key present in the context's cache — even for
   keys that were never written, and even for keys the same context wrote correctly. Writes DO persist
   to `LocalStorage.sqlite` under their true keys; only in-context reads are broken. Consequences:
