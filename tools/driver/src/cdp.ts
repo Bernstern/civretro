@@ -99,3 +99,63 @@ function extractValue(r: CdpResult | undefined): unknown {
   if (r.type === "string" || r.type === "number" || r.type === "boolean") return r.value;
   return r.value ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// Shared helpers — used by drive.ts, doctor.ts, exit.ts, wipe.ts.
+// ---------------------------------------------------------------------------
+
+export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+// fallback is required — callers must be explicit about what they want on
+// failure. Use cdp.eval() directly when a failure should propagate as an error.
+export async function tryEval<T>(
+  cdp: { eval<U>(js: string, timeoutMs?: number): Promise<U> },
+  js: string,
+  fallback: T,
+  timeoutMs = 10_000,
+): Promise<T> {
+  try {
+    return await cdp.eval<T>(js, timeoutMs);
+  } catch {
+    return fallback;
+  }
+}
+
+export interface ConnectWithRetryOptions {
+  pollMs?: number; // delay between connect attempts (default 2000)
+  onWaiting?: (msg: string) => void; // called at most once per 10s while waiting
+  failureMessage?: string; // thrown message if maxMs elapses with no connection
+}
+
+const DEFAULT_CONNECT_FAILURE = (maxMs: number) =>
+  `Could not connect to Civ 7 CDP after ${maxMs / 1000}s.\n` +
+  `  Is Civ 7 running? Add -dev to Steam launch options:\n` +
+  `  Steam → right-click Civ 7 → Properties → Launch Options → -dev`;
+
+// Poll for a CDP connection until one succeeds or maxMs elapses. Used by
+// drive.ts (60s budget, logs "waiting for CDP..." via onWaiting) and exit.ts
+// (10s budget, silent, terser failure message) — defaults below match drive's
+// behavior since it's the primary caller.
+export async function connectWithRetry(maxMs: number, opts: ConnectWithRetryOptions = {}): Promise<CDP> {
+  const pollMs = opts.pollMs ?? 2000;
+  const deadline = Date.now() + maxMs;
+  let lastWarnAt = 0;
+  while (Date.now() < deadline) {
+    try {
+      const cdp = new CDP();
+      await cdp.connect();
+      return cdp;
+    } catch {
+      // not ready yet
+    }
+    if (opts.onWaiting) {
+      const now = Date.now();
+      if (now - lastWarnAt >= 10_000) {
+        opts.onWaiting("waiting for CDP...");
+        lastWarnAt = now;
+      }
+    }
+    await sleep(pollMs);
+  }
+  throw new Error(opts.failureMessage ?? DEFAULT_CONNECT_FAILURE(maxMs));
+}

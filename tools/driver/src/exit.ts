@@ -1,25 +1,13 @@
-import { CDP } from "./cdp.js";
+import { connectWithRetry } from "./cdp.js";
 import { exitToShell } from "./exitflow.js";
 
 const CDP_RETRY_MS = 10_000;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-async function connectWithRetry(maxMs: number): Promise<CDP> {
-  const deadline = Date.now() + maxMs;
-  while (Date.now() < deadline) {
-    try {
-      const cdp = new CDP();
-      await cdp.connect();
-      return cdp;
-    } catch {
-      await sleep(1000);
-    }
-  }
-  throw new Error("Could not connect to Civ 7 CDP endpoint");
-}
 
 async function main() {
-  const cdp = await connectWithRetry(CDP_RETRY_MS);
+  const cdp = await connectWithRetry(CDP_RETRY_MS, {
+    pollMs: 1000,
+    failureMessage: "Could not connect to Civ 7 CDP endpoint",
+  });
   try {
     const result = await exitToShell(cdp);
     if (!result.ok) {

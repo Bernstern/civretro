@@ -7,7 +7,7 @@ import { createHash } from "crypto";
 import { accessSync, existsSync, constants as fsc, readdirSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { CDP } from "./cdp.js";
+import { CDP, tryEval } from "./cdp.js";
 import { type Check, printCheck, summarize } from "./check.js";
 import { CIVRETRO_MODS, MANIFEST_DIR, MODS_DIR } from "./paths.js";
 import { civretroKeyStats, dbFileInfo, integrityCheck, readLSJson } from "./sqlite.js";
@@ -169,14 +169,6 @@ const INGAME_GLOBALS = ["Game", "GameContext", "Autoplay", "Notifications"];
 // quickly, never hang on.
 const CDP_CONNECT_MS = 3000;
 
-async function tryEval<T>(cdp: CDP, js: string, fallback: T, timeoutMs = 5000): Promise<T> {
-  try {
-    return await cdp.eval<T>(js, timeoutMs);
-  } catch {
-    return fallback;
-  }
-}
-
 // Best-effort "is this game being recorded?" from the flushed sqlite index.
 // The recorder writes civretro:index every turn; sqlite lags a few seconds
 // behind the live game context, so the freshness window is generous.
@@ -226,7 +218,7 @@ async function checkLiveGame(): Promise<Check[]> {
 
   out.push({ name: "Civ 7", status: "ok", detail: "running (CDP reachable)" });
 
-  const inShell = await tryEval<boolean | null>(cdp, "UI.isInShell()", null);
+  const inShell = await tryEval<boolean | null>(cdp, "UI.isInShell()", null, 5000);
   let midGame = false;
   if (inShell === true) {
     out.push({ name: "game state", status: "ok", detail: "at main menu — ready to launch" });
@@ -236,6 +228,7 @@ async function checkLiveGame(): Promise<Check[]> {
       cdp,
       `(function(){ try { return { turn: (typeof Game!=='undefined')?Game.turn:null, age:(typeof Game!=='undefined')?Game.age:null }; } catch(e){ return {turn:null,age:null}; } })()`,
       { turn: null, age: null },
+      5000,
     );
     const turn = info.turn ?? "?";
     out.push({ name: "game state", status: "ok", detail: `in game — turn ${turn}` });
@@ -253,6 +246,7 @@ async function checkLiveGame(): Promise<Check[]> {
        return need.filter(function(n) { return typeof window[n] === "undefined"; });
      })()`,
     ["<probe failed>"],
+    5000,
   );
   if (missing.length === 1 && missing[0] === "<probe failed>") {
     out.push({ name: label, status: "warn", detail: "probe failed" });

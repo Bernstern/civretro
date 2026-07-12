@@ -10,6 +10,8 @@
 // rather than wall-clock time, so a fake/instant `sleep` (as used in tests)
 // can't turn a bounded loop into a real-time stall.
 
+import { sleep as realSleep } from "./cdp.js";
+
 // Minimal structural interface so tests can inject a fake CDP client; the
 // real `CDP` class (cdp.ts) satisfies this without change.
 export interface CdpLike {
@@ -28,8 +30,6 @@ export interface ExitResult {
   ok: boolean;
   attempts: number; // rounds actually attempted (1..attempts)
 }
-
-const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Best-effort: stop autoplay before exiting so it isn't left running if the
 // exit itself fails. Never throws — a failure here just means we proceed to

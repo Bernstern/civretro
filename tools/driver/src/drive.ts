@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
-import { CDP } from "./cdp.js";
+import { CDP, connectWithRetry, sleep, tryEval } from "./cdp.js";
 import { exitToShell } from "./exitflow.js";
 import { MANIFEST_DIR } from "./paths.js";
 import { readLSJson } from "./sqlite.js";
@@ -8,8 +8,6 @@ import { readLSJson } from "./sqlite.js";
 // ---------------------------------------------------------------------------
 // Utilities
 // ---------------------------------------------------------------------------
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function log(msg: string) {
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`);
@@ -39,45 +37,6 @@ function parseArgs() {
     seed: argv.includes("--seed") ? parseInt(get("--seed", "0"), 10) : null,
     timeoutMs: timeoutS * 1000,
   };
-}
-
-// ---------------------------------------------------------------------------
-// CDP helpers
-// ---------------------------------------------------------------------------
-
-async function connectWithRetry(maxMs: number): Promise<CDP> {
-  const deadline = Date.now() + maxMs;
-  let lastWarnAt = 0;
-  while (Date.now() < deadline) {
-    try {
-      const cdp = new CDP();
-      await cdp.connect();
-      return cdp;
-    } catch {
-      // not ready yet
-    }
-    const now = Date.now();
-    if (now - lastWarnAt >= 10_000) {
-      log("waiting for CDP...");
-      lastWarnAt = now;
-    }
-    await sleep(2000);
-  }
-  throw new Error(
-    `Could not connect to Civ 7 CDP after ${maxMs / 1000}s.\n` +
-      `  Is Civ 7 running? Add -dev to Steam launch options:\n` +
-      `  Steam → right-click Civ 7 → Properties → Launch Options → -dev`,
-  );
-}
-
-// fallback is required — callers must be explicit about what they want on failure.
-// Use cdp.eval() directly when a failure should propagate as an error.
-async function tryEval<T>(cdp: CDP, js: string, fallback: T): Promise<T> {
-  try {
-    return await cdp.eval<T>(js);
-  } catch {
-    return fallback;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -487,7 +446,7 @@ async function main() {
   );
 
   log("connecting to Civ 7...");
-  let cdp = await connectWithRetry(60_000);
+  let cdp = await connectWithRetry(60_000, { onWaiting: log });
   log("connected");
 
   const inShell = await cdp.eval<boolean>("UI.isInShell()");
