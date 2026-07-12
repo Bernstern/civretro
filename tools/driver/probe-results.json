@@ -1,0 +1,1028 @@
+{
+  "setup": {
+    "pid": 0,
+    "cityCount": 6,
+    "localId": -1,
+    "aliveIds": [
+      0,
+      1
+    ]
+  },
+  "ts": "2026-07-12T04:55:23.246Z",
+  "LegacyPaths": {
+    "exists": true,
+    "prototypeChain": [
+      "PlayerLegacyPathsLibrary",
+      "PlayerLegacyPathsLibrary",
+      "Object"
+    ],
+    "members": {
+      "getEnabledLegacyPaths": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "getCompletedLegacyPaths": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "gethasReward": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "hasReward": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "getRewards": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "getScore": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "getVictoryPointsFromPlayer": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "addLegacyPathEvent": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      },
+      "grantReward": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegacyPathsLibrary"
+      }
+    },
+    "calls": {
+      "getScore": {
+        "present": true,
+        "kind": "method",
+        "value": 0
+      },
+      "getScores": {
+        "present": false
+      },
+      "getLegacyPoints": {
+        "present": false
+      },
+      "getProgress": {
+        "present": false
+      },
+      "getPoints": {
+        "present": false
+      },
+      "getPathScore": {
+        "present": false
+      },
+      "getPathScores": {
+        "present": false
+      },
+      "getTotalScore": {
+        "present": false
+      },
+      "score": {
+        "present": false
+      },
+      "points": {
+        "present": false
+      }
+    }
+  },
+  "Techs": {
+    "exists": true,
+    "prototypeChain": [
+      "PlayerTechLibrary",
+      "PlayerTechLibrary",
+      "Object"
+    ],
+    "members": {
+      "getTreeType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getTurnsLeft": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getNodeCost": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getTurnsForNode": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getLastCompletedNodeType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "isNodeUnlocked": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getNodeUnlockDepthsRemaining": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getResearching": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getNumTechsUnlocked": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getAllAvailableNodeTypes": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getResearched": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      },
+      "getTargetNode": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerTechLibrary"
+      }
+    },
+    "calls": {
+      "getResearched": {
+        "present": true,
+        "kind": "method",
+        "value": [
+          {
+            "type": -1580632053,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1162661737,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": -765462658,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 830133337,
+            "state": 4,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 2
+          },
+          {
+            "type": 925798852,
+            "state": 4,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 2
+          },
+          {
+            "type": -2090913091,
+            "state": 4,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 2
+          },
+          {
+            "type": 563798888,
+            "state": 2,
+            "progress": 0,
+            "depth": 0,
+            "maxDepth": 2
+          },
+          {
+            "type": 903868080,
+            "state": 4,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 2
+          },
+          {
+            "type": -1413235681,
+            "state": 3,
+            "progress": 130,
+            "depth": 0,
+            "maxDepth": 2
+          }
+        ]
+      },
+      "completed": {
+        "present": false
+      },
+      "known": {
+        "present": false
+      },
+      "getCompleted": {
+        "present": false
+      },
+      "getResearchedCivics": {
+        "present": false
+      }
+    }
+  },
+  "Civics": {
+    "exists": false,
+    "error": "target is undefined"
+  },
+  "Culture": {
+    "exists": true,
+    "prototypeChain": [
+      "PlayerCultureLibrary",
+      "PlayerCultureLibrary",
+      "Object"
+    ],
+    "members": {
+      "getActiveTree": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getTurnsLeft": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNodeCost": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getTurnsForNode": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getResearching": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getLastCompletedNodeType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getLastCompletedNodeTreeType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "isTraditionUnlocked": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "isTraditionActive": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "isNodeUnlocked": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getAvailableTrees": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getAllUnlockedTraditions": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getAllRecentUnlockedTraditions": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getRecentUnlockedTraditions": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getGovernmentType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumWorksInArchive": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getArchivedGreatWork": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getChosenIdeology": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getIdeologyForTradition": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumCivicsUnlocked": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getUnlockedTraditions": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getActiveTraditions": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumAllCultureSlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumCultureSlots": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "canSwapCultureSlot": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getAllAvailableNodeTypes": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getResearched": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "isArtifact": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getArtifactCulture": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getArtifactDate": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getContinentResearchStatus": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumAgesAvailableToResearch": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getNumAgesResearched": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getContinentRuralRuinCount": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getTargetNode": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "unlockTradition": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      },
+      "getGoldenAgeChoices": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerCultureLibrary"
+      }
+    },
+    "calls": {
+      "getResearched": {
+        "present": true,
+        "kind": "method",
+        "value": [
+          {
+            "type": 1004875647,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 999075254,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": -1317142466,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1749009595,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1564838544,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 571325483,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": -777278349,
+            "state": 5,
+            "progress": 0,
+            "depth": 2,
+            "maxDepth": 2
+          },
+          {
+            "type": -591189370,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1093208154,
+            "state": 5,
+            "progress": 0,
+            "depth": 2,
+            "maxDepth": 2
+          },
+          {
+            "type": 1404573121,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 176430341,
+            "state": 5,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 1
+          },
+          {
+            "type": 1878136087,
+            "state": 5,
+            "progress": 0,
+            "depth": 2,
+            "maxDepth": 2
+          },
+          {
+            "type": -600187916,
+            "state": 4,
+            "progress": 0,
+            "depth": 1,
+            "maxDepth": 2
+          },
+          {
+            "type": 669562504,
+            "state": 3,
+            "progress": 864,
+            "depth": 0,
+            "maxDepth": 2
+          },
+          {
+            "type": 993865621,
+            "state": 2,
+            "progress": 0,
+            "depth": 0,
+            "maxDepth": 2
+          },
+          {
+            "type": -924684468,
+            "state": 2,
+            "progress": 0,
+            "depth": 0,
+            "maxDepth": 1
+          }
+        ]
+      },
+      "completed": {
+        "present": false
+      },
+      "known": {
+        "present": false
+      },
+      "getCompleted": {
+        "present": false
+      },
+      "getResearchedCivics": {
+        "present": false
+      },
+      "getNumCivicsUnlocked": {
+        "present": true,
+        "kind": "method",
+        "value": 16
+      },
+      "getTreeType": {
+        "present": false
+      }
+    }
+  },
+  "BuildQueue": {
+    "exists": true,
+    "prototypeChain": [
+      "CityBuildQueueLibrary",
+      "CityBuildQueueLibrary",
+      "Object"
+    ],
+    "members": {
+      "currentBuildProgressRequired": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "currentBuildProgress": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "currentTurnsLeft": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "currentProductionKind": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "currentProductionTypeHash": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "previousProductionTypeHash": {
+        "typeofValue": "number",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "isEmpty": {
+        "typeofValue": "boolean",
+        "foundAtDepth": 0,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "front": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getQueue": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getTurnsLeft": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "isQueued": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getQueuedPositionOfType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getQueuedPositionOfInstance": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getPercentComplete": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProgress": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProgressItems": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProgressItemsOfType": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProgressItemsOfKind": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProgressItemOfInstance": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getQueuedConstructibleRemovals": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "addProgress": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "completeProduction": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "hasProgress": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "hasBeenPlaced": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "numEntries": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getOrderTypeName": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProductionKindName": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      },
+      "getProductionTypeName": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "CityBuildQueueLibrary"
+      }
+    },
+    "calls": {
+      "currentProductionTypeHash": {
+        "present": true,
+        "kind": "property",
+        "value": -764771404
+      },
+      "CurrentProductionTypeHash": {
+        "present": false
+      },
+      "getCurrentProductionTypeHash": {
+        "present": false
+      },
+      "getQueue": {
+        "present": true,
+        "kind": "method",
+        "value": [
+          {
+            "orderType": 2,
+            "kind": -1504597204,
+            "type": -764771404,
+            "modifiers": 0,
+            "location": {
+              "x": 45,
+              "y": 8
+            },
+            "instance": {
+              "owner": 0,
+              "id": 262147,
+              "type": 2
+            },
+            "constructibleType": -764771404,
+            "projectType": -1,
+            "unitType": -1
+          }
+        ]
+      },
+      "queue": {
+        "present": false
+      },
+      "currentItem": {
+        "present": false
+      },
+      "getCurrentItem": {
+        "present": false
+      },
+      "getCurrentProduction": {
+        "present": false
+      },
+      "isEmpty": {
+        "present": true,
+        "kind": "property",
+        "value": false
+      }
+    }
+  },
+  "BuildQueue_getQueue_raw": "{\"value\":[{\"orderType\":2,\"kind\":-1504597204,\"type\":-764771404,\"modifiers\":0,\"location\":{\"x\":45,\"y\":8},\"instance\":{\"owner\":0,\"id\":262147,\"type\":2},\"constructibleType\":-764771404,\"projectType\":-1,\"unitType\":-1}]}",
+  "playerTopLevel": {
+    "allTopLevelNames": [
+      "Workers",
+      "WMDs",
+      "Visibility",
+      "Victories",
+      "Units",
+      "Tutorial",
+      "TurnManager",
+      "Treasury",
+      "Trade",
+      "Techs",
+      "Stories",
+      "LiveOpsStats",
+      "Stats",
+      "Scoring",
+      "Resources",
+      "Religion",
+      "Quests",
+      "NameManager",
+      "Modifiers",
+      "LegacyPaths",
+      "Legacies",
+      "Influence",
+      "Improvements",
+      "Identity",
+      "Happiness",
+      "GreatPeoplePoints",
+      "GoodyHut",
+      "Formations",
+      "Espionage",
+      "Districts",
+      "DiplomacyTreasury",
+      "Diplomacy",
+      "DiplomacyBlackboard",
+      "Culture",
+      "Constructibles",
+      "Cities",
+      "Armies",
+      "AI",
+      "Ages",
+      "Advisory",
+      "AdvancedStart",
+      "canUnreadyTurn",
+      "level",
+      "isMinor",
+      "isMajor",
+      "isIndependent",
+      "isBarbarian",
+      "controlType",
+      "isTurnActive",
+      "wasEverAlive",
+      "isAlive",
+      "isAI",
+      "isHuman",
+      "team",
+      "leaderName",
+      "leaderType",
+      "previousAgeCivilizationType",
+      "civilizationType",
+      "civilizationAdjective",
+      "civilizationFullName",
+      "civilizationName",
+      "name",
+      "id",
+      "isValid",
+      "getCityStateCityStateType",
+      "isDistantLands",
+      "getProperty",
+      "constructor",
+      "__defineGetter__",
+      "__defineSetter__",
+      "hasOwnProperty",
+      "__lookupGetter__",
+      "__lookupSetter__",
+      "isPrototypeOf",
+      "propertyIsEnumerable",
+      "toString",
+      "valueOf",
+      "__proto__",
+      "toLocaleString"
+    ],
+    "subLibraries": [
+      "AI",
+      "AdvancedStart",
+      "Advisory",
+      "Ages",
+      "Armies",
+      "Cities",
+      "Constructibles",
+      "Culture",
+      "Diplomacy",
+      "DiplomacyBlackboard",
+      "DiplomacyTreasury",
+      "Districts",
+      "Espionage",
+      "Formations",
+      "GoodyHut",
+      "GreatPeoplePoints",
+      "Happiness",
+      "Identity",
+      "Improvements",
+      "Influence",
+      "Legacies",
+      "LegacyPaths",
+      "LiveOpsStats",
+      "Modifiers",
+      "NameManager",
+      "Quests",
+      "Religion",
+      "Resources",
+      "Scoring",
+      "Stats",
+      "Stories",
+      "Techs",
+      "Trade",
+      "Treasury",
+      "TurnManager",
+      "Tutorial",
+      "Units",
+      "Victories",
+      "Visibility",
+      "WMDs",
+      "Workers"
+    ]
+  },
+  "legacyScoreArgsProbe": {
+    "enabledPaths": [],
+    "completedPaths": [],
+    "getScoreByPath": {},
+    "getVictoryPointsFromPlayer": "UNDEFINED",
+    "getVictoryPointsFromPlayerType": "undefined",
+    "getScoreNoArgs": 0,
+    "getScoreSmallInts": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    }
+  },
+  "Legacies": {
+    "exists": true,
+    "prototypeChain": [
+      "PlayerLegaciesLibrary",
+      "PlayerLegaciesLibrary",
+      "Object"
+    ],
+    "members": {
+      "isValidLegacy": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegaciesLibrary"
+      },
+      "isTriggered": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegaciesLibrary"
+      },
+      "getProgress": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegaciesLibrary"
+      },
+      "setForceTriggered": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegaciesLibrary"
+      },
+      "clearForceTriggered": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerLegaciesLibrary"
+      }
+    },
+    "calls": {
+      "getScore": {
+        "present": false
+      },
+      "getScores": {
+        "present": false
+      },
+      "getTotalScore": {
+        "present": false
+      },
+      "getPoints": {
+        "present": false
+      },
+      "getLegacyScore": {
+        "present": false
+      }
+    }
+  },
+  "Scoring": {
+    "exists": true,
+    "prototypeChain": [
+      "PlayerScoringLibrary",
+      "PlayerScoringLibrary",
+      "Object"
+    ],
+    "members": {
+      "canWinVictories": {
+        "typeofValue": "function",
+        "foundAtDepth": 1,
+        "foundOn": "PlayerScoringLibrary"
+      }
+    },
+    "calls": {
+      "getScore": {
+        "present": false
+      },
+      "getScores": {
+        "present": false
+      },
+      "getTotalScore": {
+        "present": false
+      },
+      "getGameScore": {
+        "present": false
+      },
+      "getFinalScore": {
+        "present": false
+      }
+    }
+  },
+  "Stats": {
+    "exists": false,
+    "error": "Cannot read properties of null (reading 'Stats')"
+  }
+}

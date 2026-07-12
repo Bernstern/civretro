@@ -9,6 +9,7 @@
     "exit": "tsx src/exit.ts",
     "inspect": "tsx src/inspect.ts",
     "probe-ls": "tsx src/probe-ls.ts",
+    "probe-accessors": "tsx src/probe-accessors.ts",
     "wipe": "tsx src/wipe.ts",
     "validate": "tsx src/validate.ts",
     "test": "vitest run",

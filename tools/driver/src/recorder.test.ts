@@ -119,7 +119,7 @@ function makePlayer(id: number, overrides: Record<string, unknown> = {}): Record
           isCapital: true,
           isTown: false,
           owner: id,
-          BuildQueue: { CurrentProductionTypeHash: 12345 },
+          BuildQueue: { currentProductionTypeHash: 12345 },
         },
       ]),
     },
@@ -128,9 +128,16 @@ function makePlayer(id: number, overrides: Record<string, unknown> = {}): Record
         { typeName: "UNIT_WARRIOR", location: { x: id, y: id }, Health: { damage: 0 }, owner: id },
       ]),
     },
-    LegacyPaths: { getScore: vi.fn(() => 42) },
+    // Live shape (probe-verified): getScore(pathId) takes a legacy-path-id arg;
+    // getEnabledLegacyPaths() enumerates the real ids to sum over.
+    LegacyPaths: {
+      getEnabledLegacyPaths: vi.fn(() => [1, 2]),
+      getScore: vi.fn((pathId: number) => (pathId === 1 ? 20 : 22)),
+    },
     Techs: { getResearched: vi.fn(() => ["TECH_POTTERY"]) },
-    Civics: { getResearched: vi.fn(() => ["CIVIC_CODE_OF_LAWS"]) },
+    // p.Civics doesn't exist on the live player object; p.Culture.getResearched()
+    // is the civics-tree analog (probe-verified — same node shape as Techs).
+    Culture: { getResearched: vi.fn(() => ["CIVIC_CODE_OF_LAWS"]) },
     Diplomacy: {
       isAtWarWith: vi.fn(() => false),
       hasAllied: vi.fn(() => false),
@@ -875,15 +882,33 @@ describe("buildSnapshot", () => {
     expect(snap).toMatchObject({ globalTurn: 3, ageTurn: -1, error: "boom", ts: 1700000000000 });
   });
 
-  it("pins the schema-drift diagnostic: logs (via the optional `log` param) when a player's Techs/Civics object has no known enum accessor", () => {
+  it("pins the schema-drift diagnostic: logs (via the optional `log` param) when a player's Techs/Culture object has no known enum accessor", () => {
     const log = vi.fn();
-    const players = makePlayers([0], { 0: { Techs: {}, Civics: {} } });
+    const players = makePlayers([0], { 0: { Techs: {}, Culture: {} } });
     const snap = buildSnapshot(baseApi({ Players: players, log }));
 
     const p0 = snap.players[0];
     expect(p0.techs).toBeNull();
     expect(p0.civics).toBeNull();
     expect(log).toHaveBeenCalledWith("CIVRETRO:probe:Techs no enum on p0");
-    expect(log).toHaveBeenCalledWith("CIVRETRO:probe:Civics no enum on p0");
+    expect(log).toHaveBeenCalledWith("CIVRETRO:probe:Culture no enum on p0");
+  });
+
+  it("legacyScore sums getScore(pathId) over getEnabledLegacyPaths() (live shape: getScore takes a path-id arg)", () => {
+    const players = makePlayers([0]);
+    const snap = buildSnapshot(baseApi({ Players: players, globalTurn: 1, ageTurn: 1 }));
+    expect(snap.players[0].legacyScore).toBe(42); // 20 + 22, per makePlayer's mock
+  });
+
+  it("legacyScore falls back to the zero-arg getScore() when getEnabledLegacyPaths is absent or empty", () => {
+    const players = makePlayers([0], { 0: { LegacyPaths: { getScore: vi.fn(() => 7) } } });
+    const snap = buildSnapshot(baseApi({ Players: players, globalTurn: 1, ageTurn: 1 }));
+    expect(snap.players[0].legacyScore).toBe(7);
+
+    const playersEmpty = makePlayers([0], {
+      0: { LegacyPaths: { getEnabledLegacyPaths: vi.fn(() => []), getScore: vi.fn(() => 3) } },
+    });
+    const snapEmpty = buildSnapshot(baseApi({ Players: playersEmpty, globalTurn: 1, ageTurn: 1 }));
+    expect(snapEmpty.players[0].legacyScore).toBe(3);
   });
 });

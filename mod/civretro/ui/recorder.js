@@ -102,7 +102,11 @@ function buildSnapshot(api) {
                         y: c.location ? c.location.y : null,
                         pop: c.population, isCapital: c.isCapital, isTown: c.isTown, owner: c.owner,
                         currentProduction: (function() {
-                            try { return c.BuildQueue ? c.BuildQueue.CurrentProductionTypeHash : null; } catch(e) { return null; }
+                            // Property is lower-camel `currentProductionTypeHash`, not
+                            // `CurrentProductionTypeHash` (probe-verified live — the
+                            // capitalized form is always undefined, so JSON.stringify
+                            // silently drops the key).
+                            try { return c.BuildQueue ? c.BuildQueue.currentProductionTypeHash : null; } catch(e) { return null; }
                         })()
                     });
                 }
@@ -119,8 +123,33 @@ function buildSnapshot(api) {
                     });
                 }
             } catch (e) {}
+            // LegacyPaths.getScore() takes a legacy-path-id argument — it is not a
+            // zero-arg aggregate getter (probe-verified live: the zero-arg call
+            // always returns 0, and passing small ints 0-5 also returns 0 without
+            // throwing, i.e. it silently accepts and scores an invalid/absent path).
+            // The correct call sums getScore(pathId) over the player's actual
+            // enabled paths from getEnabledLegacyPaths(). Sibling namespaces
+            // p.Legacies (individual legacy progress/trigger — a different concept)
+            // and p.Scoring (only exposes canWinVictories(), no numeric total) do
+            // not expose an aggregate score either.
+            // NOTE: getEnabledLegacyPaths() returned [] throughout our probe session
+            // (~130 turns across 2 ages, 2-AI autoplay) so a nonzero value was not
+            // observed live within the time-boxed probe — this is the verified-correct
+            // API shape, not a live-confirmed nonzero capture.
             var legacyScore = null;
-            try { legacyScore = p.LegacyPaths ? p.LegacyPaths.getScore() : null; } catch (e) {}
+            try {
+                if (p.LegacyPaths) {
+                    var enabledPaths = p.LegacyPaths.getEnabledLegacyPaths ? p.LegacyPaths.getEnabledLegacyPaths() : null;
+                    if (enabledPaths && enabledPaths.length > 0) {
+                        legacyScore = 0;
+                        for (var lpi = 0; lpi < enabledPaths.length; lpi++) {
+                            try { legacyScore += p.LegacyPaths.getScore(enabledPaths[lpi]); } catch (e) {}
+                        }
+                    } else {
+                        legacyScore = p.LegacyPaths.getScore ? p.LegacyPaths.getScore() : null;
+                    }
+                }
+            } catch (e) {}
             var leaderName = null;
             try { leaderName = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose(p.name) : p.name; } catch (e) { leaderName = p.name; }
             players.push({
@@ -150,12 +179,18 @@ function buildSnapshot(api) {
                     } catch(e) { return null; }
                 })(),
                 civics: (function() {
+                    // p.Civics does not exist on the player object (probe-verified,
+                    // see tools/driver/probe-results.json:"Civics" — exists:false).
+                    // Civ 7 pairs the Tech tree with a Culture tree for civics-style
+                    // progression; p.Culture.getResearched() returns the same
+                    // {type, state, progress, depth, maxDepth} node shape as
+                    // p.Techs.getResearched() (probe-verified live).
                     try {
-                        if (!p.Civics) return null;
-                        var all = p.Civics.getResearched ? p.Civics.getResearched() :
-                                  p.Civics.completed ? p.Civics.completed :
-                                  p.Civics.known ? p.Civics.known : null;
-                        if (!all) { log("CIVRETRO:probe:Civics no enum on p" + id); return null; }
+                        if (!p.Culture) return null;
+                        var all = p.Culture.getResearched ? p.Culture.getResearched() :
+                                  p.Culture.completed ? p.Culture.completed :
+                                  p.Culture.known ? p.Culture.known : null;
+                        if (!all) { log("CIVRETRO:probe:Culture no enum on p" + id); return null; }
                         var out = [];
                         for (var i = 0; i < all.length; i++) out.push(all[i]);
                         return out;
