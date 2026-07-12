@@ -5,6 +5,14 @@ import { exitToShell } from "./exitflow.js";
 import { MANIFEST_DIR } from "./paths.js";
 import { readLSJson } from "./sqlite.js";
 
+// Bounded budget for reconnecting after an age transition (pollUntilDone) and
+// for exitToShell's fresh-socket verification polls. Age transitions are
+// real page navigations that kill the JS execution context a held socket was
+// bound to (F2/F12) — only a freshly-connected socket is guaranteed to bind
+// the live, post-navigation context.
+const FRESH_CONNECT_MAX_MS = 30_000;
+const freshConnect = () => connectWithRetry(FRESH_CONNECT_MAX_MS, { pollMs: 1000 });
+
 // ---------------------------------------------------------------------------
 // Utilities
 // ---------------------------------------------------------------------------
@@ -322,7 +330,40 @@ interface PollResult {
   sessions: SessionEntry[];
 }
 
-async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeoutMs: number): Promise<PollResult> {
+// Mutable box so pollUntilDone can swap in a fresh connection mid-loop while
+// the caller (main) still sees the current socket once polling returns.
+export interface CdpHolder {
+  cdp: CDP;
+}
+
+// Age transition detected (recorder started a new session): the old socket's
+// execution context is dead (F2/F12). Try to bind a fresh one; if that fails
+// (game mid-transition), log loudly and keep the old socket rather than
+// aborting — sqlite-based turn tracking (readRecorderIndex/readGameOver)
+// doesn't depend on CDP at all, so the drive can keep making progress with a
+// degraded (autoplay-keepalive-only) connection.
+async function reconnectAfterAgeTransition(holder: CdpHolder): Promise<void> {
+  log("age transition detected — reconnecting CDP on a fresh socket...");
+  try {
+    const fresh = await freshConnect();
+    const stale = holder.cdp;
+    holder.cdp = fresh;
+    await stale.close();
+    log("CDP reconnected");
+  } catch (e) {
+    log(
+      `WARNING: failed to reconnect CDP after age transition (${e instanceof Error ? e.message : String(e)}) — ` +
+        "continuing with the existing socket; sqlite-based turn tracking is unaffected",
+    );
+  }
+}
+
+async function pollUntilDone(
+  cdpHolder: CdpHolder,
+  runId: string,
+  targetTurns: number,
+  timeoutMs: number,
+): Promise<PollResult> {
   const start = Date.now();
   const deadline = start + timeoutMs;
   // No recorder progress for half the total budget (min 60s) → abort as hung.
@@ -351,14 +392,14 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
     await sleep(2000);
 
     // 1. Keep Autoplay active.
-    const apState = await activateAutoplay(cdp);
+    const apState = await activateAutoplay(cdpHolder.cdp);
     if (apState !== lastAutoplayState) {
       log(`autoplay: ${apState}`);
       lastAutoplayState = apState;
     }
 
     // 2. Dismiss pending notifications
-    await dismissNotifications(cdp);
+    await dismissNotifications(cdpHolder.cdp);
 
     // 3. Read recorder index — source of truth for global turns played.
     const idx = readRecorderIndex();
@@ -370,6 +411,11 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
         sessionStartGlobal = prevEnd + 1;
         accumulatedTurns += activeSessionMax;
         activeSessionMax = 0;
+        // The age transition that just changed the recorder session is a
+        // real page navigation — the held socket's execution context is
+        // dead (F2/F12). Reconnect before the next iteration evaluates
+        // anything on it.
+        await reconnectAfterAgeTransition(cdpHolder);
       }
       activeSession = idx.sessionId;
 
@@ -387,7 +433,7 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
       // in-harness localStorage counter loses state across age reloads.
       if (targetTurns > 0 && lastRecordedTurn >= targetTurns) {
         log(`turn target reached (${lastRecordedTurn}/${targetTurns}) — stopping autoplay`);
-        await tryEval(cdp, `try { Autoplay.setActive(false); } catch(e) {}`, undefined);
+        await tryEval(cdpHolder.cdp, `try { Autoplay.setActive(false); } catch(e) {}`, undefined);
         await sleep(1500); // let AutoplayEnded fire and harness write game_over
         const go = readGameOver(runId);
         const finalTurns = go?.globalTurn ?? lastRecordedTurn;
@@ -487,7 +533,8 @@ async function main() {
   await tryEval(cdp, `try { UI.notifyUIReady(); } catch(e) {}`, undefined);
 
   log("running game...");
-  const result = await pollUntilDone(cdp, runId, args.turns, args.timeoutMs);
+  const cdpHolder: CdpHolder = { cdp };
+  const result = await pollUntilDone(cdpHolder, runId, args.turns, args.timeoutMs);
 
   // Write game manifest to disk (synchronous, no SQLite flush timing issues).
   // Viewers use this to stitch age sessions into a complete replay.
@@ -507,10 +554,10 @@ async function main() {
   log("exiting to main menu...");
   // exitToMainMenu can fail (or lie) silently after an age transition — the
   // new context is still initializing and the eval throws or times out. Don't
-  // trust a single fire-and-forget call: retry and verify via UI.isInShell()
+  // trust a single fire-and-forget call: retry and verify on a fresh socket
   // before declaring success (see exitflow.ts).
-  const exitResult = await exitToShell(cdp);
-  await cdp.close();
+  const exitResult = await exitToShell(cdpHolder.cdp, freshConnect);
+  await cdpHolder.cdp.close();
 
   if (exitResult.ok) {
     log(`exited to main menu (verified, ${exitResult.attempts} attempt(s))`);
