@@ -63,6 +63,10 @@ function createHarness(deps) {
     // Persistence helpers
     // -------------------------------------------------------------------------
 
+    // Unlike recorder.js's readJson, parse failures here are swallowed silently
+    // rather than reported to civretro:errors — the harness has no error channel
+    // of its own, and the failsafe turn cap bounds the consequences of falling
+    // back to defaults.
     function cfg() {
         try { return JSON.parse(ls.getItem('civretro:config') || '{}'); } catch (e) { return {}; }
     }

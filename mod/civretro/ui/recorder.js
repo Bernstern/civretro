@@ -7,9 +7,8 @@
 //   each launch) against the runId stored in civretro:session. Same runId →
 //   age transition, resume. Different runId (or missing session) → new game.
 //
-//   This replaces the previous civretro:forceNewSession flag, which was
-//   unreliable: removeItem() only clears the in-memory cache; the SQLite
-//   value survived into the next age context, causing a false new-session.
+//   Session-boundary detection uses runId comparison; removeItem-based resets
+//   don't work (see .claude/rules/mods.md).
 //
 // Turn keys use a globalTurn counter (total TurnEnd events this game, starting
 // at 1) instead of Game.turn, so turn numbers stay unique across age resets.
@@ -36,8 +35,10 @@
 //                                    { v: 2, recorder: "2.0.0", id, runId, createdTs, age,
 //                                      startGameTurn, localPlayerId, isMP, observed }
 //                                    `observed` is the raw parsed civretro:index this session saw
-//                                    at boot (possibly a previous game's), or null — the post-hoc
-//                                    stitcher uses it to chain sessions into games.
+//                                    at boot (possibly a previous game's), or null — a diagnostic
+//                                    record only, NOT a reliable predecessor link (key-blind
+//                                    getItem, see .claude/rules/mods.md); the post-hoc stitcher
+//                                    chains sessions via runId + temporal rules instead.
 //   civretro:index                 — { v: 2, sessionId, turns[], totalTurns, latest, lastTs,
 //                                      lastAge, ages[], runId? } — latest-session pointer,
 //                                    rewritten every turn (v1 shape plus `v`).
@@ -49,7 +50,7 @@
 //                                    buffer (max 25, oldest dropped); every swallowed exception
 //                                    appends here and logs "CIVRETRO:error {where}: {msg}".
 //   civretro:session               — legacy v1 session record (latest session only), kept
-//                                    byte-compatible for driver compat.
+//                                    byte-compatible for validate's advisory cross-check.
 
 var RECORDER_VERSION = "2.0.0";
 
@@ -333,13 +334,10 @@ function createRecorder(deps) {
         try {
             if (observedIdx) {
                 var idx = observedIdx;
-                // NOTE (2026-07-11): Gameface getItem is key-blind — it returns the
-                // alphabetically-first cached key's value for ANY key (see
-                // .claude/rules/mods.md). observedIdx is therefore the config object
-                // in driver games and this resume path never fires in practice; the
-                // shape checks below reject it. Kept for the day reads work — real
-                // cross-session stitching happens post-hoc from sqlite (stitch.ts)
-                // using the per-session meta written below.
+                // Key-blind getItem (see .claude/rules/mods.md): observedIdx is the
+                // config object in driver games, so this resume path never fires in
+                // practice — kept for the day reads work. Real stitching is post-hoc
+                // (driver stitch.ts).
                 var sameRun = configRunId && idx.runId && configRunId === idx.runId;
                 if (sameRun && idx.sessionId && idx.totalTurns > 0) {
                     var ageChanged = (typeof Game !== "undefined") && idx.lastAge !== undefined && idx.lastAge !== Game.age;
@@ -387,7 +385,7 @@ function createRecorder(deps) {
     function captureMapSnapshot() {
         try {
             var w = GameplayMap.getGridWidth(), h = GameplayMap.getGridHeight();
-            // TODO: store diff vs. prior map snapshot for efficiency on long games; storing full array for now.
+            // Map snapshots are stored in full per age (not diffed) — fine at current scale.
             var tiles = new Array(w * h);
             for (var y = 0; y < h; y++) {
                 for (var x = 0; x < w; x++) {
@@ -467,7 +465,8 @@ function createRecorder(deps) {
         try {
             if (globalTurn === 0) {
                 // New game: write the legacy (v1-shape) session record — kept
-                // byte-compatible for the driver — and initialize a fresh index.
+                // byte-compatible for validate's advisory cross-check — and initialize
+                // a fresh index.
                 writeJson("civretro:session", {
                     id: sessionId,
                     runId: configRunId,
@@ -515,9 +514,6 @@ function createRecorder(deps) {
                 log: function (msg) { Automation.log(msg); }
             });
             writeJson(turnKey(sessionId, globalTurn), snap);
-            if (globalTurn === 1) {
-                writeJson("civretro:firstTurn", { sessionId: sessionId, ts: now(), ageTurn: ageTurn });
-            }
             updateIndex(snap);
             Automation.log("CIVRETRO:turn:" + ageTurn + " global=" + globalTurn);
         } catch (e) {

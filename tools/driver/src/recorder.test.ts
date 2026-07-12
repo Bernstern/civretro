@@ -425,21 +425,6 @@ describe("turn capture (onTurnEnd)", () => {
     expect("runId" in idx).toBe(false);
   });
 
-  it("writes civretro:firstTurn only on globalTurn === 1", () => {
-    const deps = makeDeps({});
-    createRecorder(deps);
-
-    deps.engine.trigger("TurnEnd", { turn: 1 });
-    expect(deps.localStorage.store["civretro:firstTurn"]).toBeDefined();
-
-    const setItemCallsBefore = (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mock.calls.length;
-    deps.engine.trigger("TurnEnd", { turn: 2 });
-    const firstTurnCalls = (deps.localStorage.setItem as ReturnType<typeof vi.fn>).mock.calls
-      .slice(setItemCallsBefore)
-      .filter(([k]) => k === "civretro:firstTurn");
-    expect(firstTurnCalls).toHaveLength(0);
-  });
-
   it("ageTurn falls back to Game.turn when TurnEnd data has no turn field", () => {
     const deps = makeDeps({ Game: { turn: 7, age: "AGE_ANTIQUITY" } });
     createRecorder(deps);
