@@ -32,14 +32,16 @@ shapes in captured data may differ from the current source. Confirm against the 
   `cities[].currentProduction` — silent accessor failures against the live engine, since fixed. Parsers
   must tolerate these rather than assume they indicate a real zero/null/absent value.
 - Save/load boundaries may be missing exactly one turn (the save-turn gap), observed live.
-- `players[].civName`/`civAdjective` (recorder 2.1.0): confirmed resolving correctly live for several
-  civs (Abbasid, Mongolia, Inca — e.g. `civilizationFullName` "LOC_CIVILIZATION_MONGOLIA_FULLNAME" ->
-  "Mongolian Empire"). In one 15-turn live drive (default Modern-age start, civs Prussia/Meiji) both
-  fields came back `null` for the whole game at every sampled turn, while `civType`, `leaderName`,
-  `displayName`, `productionName` on the same player objects captured fine — i.e. `p.civilizationFullName`
-  /`civilizationName`/`civilizationAdjective` were themselves falsy or threw on read for those specific
-  player objects (a follow-up `Locale.compose` check against the correct loc keys for those same civs,
-  called directly, resolved fine, so the loc data exists — the anomaly is in reading the property off
-  those particular live player objects, not in Locale). Not yet root-caused within a time-boxed probe;
-  the guarded accessor correctly returns `null` rather than fabricating or dropping the key via
-  `undefined`. Treat `civName`/`civAdjective` as best-effort until this is investigated further.
+- `players[].civName`/`civAdjective` intermittent `null` (recorder 2.1.0, root-caused and fixed):
+  earlier builds sometimes captured `null` for these fields for the whole game (observed with
+  Prussia/Meiji, Majapahit) while `civType`, `leaderName`, `displayName`, `productionName` on the
+  same player objects captured fine. Root cause (confirmed via an in-context `Automation.log` probe
+  instrumented directly into `buildSnapshot`): the civName/civAdjective blocks extracted
+  `Locale.compose` into a local variable before calling it (`var compose = Locale.compose; ...
+  compose(x)`), detaching it from its receiver. `Locale.compose` is a native-bound method on the
+  live engine — called detached it throws `"Illegal invocation"` on every call, every turn, which
+  the accessor's try/catch silently swallowed into `null`. `leaderName`/`displayName` never hit
+  this because they always called `Locale.compose(x)` as a member expression. Fixed by calling
+  `Locale.compose` as a member expression in civName/civAdjective too (never store it in a bare
+  variable first) — live-verified afterward: same fix, same session type, civName/civAdjective
+  resolve correctly (e.g. "Prussian Empire"/"Prussian").

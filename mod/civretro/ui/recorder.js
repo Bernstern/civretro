@@ -231,20 +231,35 @@ function buildSnapshot(api) {
                     // (probe-verified live: "LOC_CIVILIZATION_ABBASID_FULLNAME" ->
                     // "Abbasid Empire"). Prefer the full display name; fall back to
                     // the short name if the full one is absent.
+                    //
+                    // Locale.compose MUST be called as a member expression
+                    // (`Locale.compose(x)`), never detached into a local variable
+                    // first (`var f = Locale.compose; f(x)`). It is a native-bound
+                    // method on the live engine (root-caused via an in-context
+                    // Automation.log probe): calling it detached throws
+                    // "Illegal invocation" every time, which the try/catch here
+                    // swallows into `null` — this was silently nulling civName/
+                    // civAdjective on every player, every turn, while leaderName/
+                    // displayName (which already called Locale.compose as a member
+                    // expression) resolved fine on the same objects.
                     try {
-                        var compose = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose : null;
-                        if (p.civilizationFullName) return compose ? compose(p.civilizationFullName) : p.civilizationFullName;
-                        if (p.civilizationName) return compose ? compose(p.civilizationName) : p.civilizationName;
+                        if (typeof Locale === "undefined" || !Locale.compose) {
+                            return p.civilizationFullName || p.civilizationName || null;
+                        }
+                        if (p.civilizationFullName) return Locale.compose(p.civilizationFullName);
+                        if (p.civilizationName) return Locale.compose(p.civilizationName);
                         return null;
                     } catch (e) { return null; }
                 })(),
                 civAdjective: (function() {
                     // Same loc-key/compose pattern (probe-verified live:
-                    // "LOC_CIVILIZATION_ABBASID_ADJECTIVE" -> "Abbasid").
+                    // "LOC_CIVILIZATION_ABBASID_ADJECTIVE" -> "Abbasid"). See the
+                    // civName block above: Locale.compose must be called as a
+                    // member expression, never detached into a local first.
                     try {
                         if (!p.civilizationAdjective) return null;
-                        var compose = (typeof Locale !== "undefined" && Locale.compose) ? Locale.compose : null;
-                        return compose ? compose(p.civilizationAdjective) : p.civilizationAdjective;
+                        if (typeof Locale === "undefined" || !Locale.compose) return p.civilizationAdjective;
+                        return Locale.compose(p.civilizationAdjective);
                     } catch (e) { return null; }
                 })(),
                 leaderType: p.leaderType,
