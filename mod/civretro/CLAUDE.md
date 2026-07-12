@@ -22,7 +22,7 @@ Canonical schema — `ui/recorder.js`'s header must match this table; update bot
 | `civretro:{sessionId}:t:{N}` | Full omniscient snapshot for global turn N. |
 | `civretro:{sessionId}:map:{age}` | Terrain/resource/feature tile snapshot per age, namespaced by session (v1's `civretro:map:{age}` leaked across games). |
 | `civretro:errors` | `{ v: 2, entries: [{ts, sid, where, msg}] }` — bounded ring buffer (max 25, oldest dropped). Every swallowed exception appends here and logs `CIVRETRO:error {where}: {msg}`. |
-| `civretro:session` | Legacy v1 session record (latest session only), kept byte-compatible for driver compat. |
+| `civretro:session` | Legacy v1 session record (latest session only), kept byte-compatible for validate's advisory cross-check (the driver itself never reads it). |
 
 Heads-up: the recorder version running in a live install can lag the repo's `recorder.js`, so field
 shapes in captured data may differ from the current source. Confirm against the actual DB when parsing.
