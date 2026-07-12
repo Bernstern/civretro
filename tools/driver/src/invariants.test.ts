@@ -3,7 +3,7 @@
  *
  * Mirrors doctor.test.ts: construct in-memory ValidationInput fixtures and
  * assert on the resulting Check[] + the exit code summarize() folds them to.
- * Live I/O (sqlite reads, manifest-dir reads) is exercised by `npm run
+ * Live I/O (sqlite reads, manifest-dir reads) is exercised by `pnpm run
  * validate`, not mocked here.
  */
 

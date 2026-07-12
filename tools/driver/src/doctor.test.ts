@@ -1,7 +1,7 @@
 /**
  * doctor unit tests — pure logic only.
  *
- * The I/O checks (sqlite, fs, CDP) are exercised live by `npm run doctor`;
+ * The I/O checks (sqlite, fs, CDP) are exercised live by `pnpm run doctor`;
  * here we pin the two side-effect-free cores: version parsing and the
  * check → exit-code fold.
  */

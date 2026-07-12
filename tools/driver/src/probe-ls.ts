@@ -1,7 +1,7 @@
 // probe-ls.ts — diagnostic: inspect localStorage as the LIVE Coherent context
 // sees it (vs. sqlite, which readLS reads). Coherent contexts have per-context
 // in-memory caches with surprising miss semantics; this tool is how we pin them.
-// Usage: npm run probe-ls [-- key1 key2 ...]   (defaults to a standard probe set)
+// Usage: pnpm run probe-ls [-- key1 key2 ...]   (defaults to a standard probe set)
 
 import { CDP } from "./cdp.js";
 

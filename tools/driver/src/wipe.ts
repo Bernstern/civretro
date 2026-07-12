@@ -1,6 +1,6 @@
 // wipe.ts — remove all civretro data from LocalStorage.sqlite and manifests.
 // Safety: aborts if CDP is reachable (game is running).
-// Usage: npx tsx src/wipe.ts [--force]
+// Usage: pnpm run wipe -- [--force]
 
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -90,6 +90,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e.message);
+  console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

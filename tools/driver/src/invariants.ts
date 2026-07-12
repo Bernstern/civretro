@@ -4,28 +4,8 @@
 // can be covered by in-memory fixtures in invariants.test.ts, the same way
 // doctor.ts's checkNodeVersion/summarize are pure and separately testable.
 //
-// Recorder data model (authority: mod/civretro/ui/recorder.js header, and the
-// schema-v2 contract in the driver's task history for the recorder rewrite):
-//   civretro:session              — legacy single-key session metadata (id, runId,
-//                                    startTurn, age, ts, localPlayerId, isMP) —
-//                                    still written; describes only the most
-//                                    recently-active session.
-//   civretro:{sessionId}:meta     — schema-v2 per-session metadata, written once
-//                                    at session creation: { v, recorder, id, runId,
-//                                    createdTs, age, startGameTurn, localPlayerId,
-//                                    isMP, observed }. `observed` is the raw
-//                                    civretro:index seen at this session's boot
-//                                    (or null) — the primary stitching signal.
-//   civretro:index                — { sessionId, turns[], totalTurns, latest,
-//                                    lastTs, lastAge, runId, ages[] } (+ v: 2)
-//   civretro:errors                — { v: 2, entries: [{ts, sid, where, msg}] }
-//                                    ring buffer (max 25) of in-game recorder
-//                                    failures.
-//   civretro:{sessionId}:t:{N}    — full JSON snapshot for global turn N (N starts at 1)
-//   civretro:{sessionId}:map:{age} — namespaced per-age terrain snapshot (v2).
-//   civretro:map:{age}            — legacy, non-namespaced terrain snapshot; may
-//                                    still exist from old recordings.
-// Driver manifests: {MANIFEST_DIR}/{runId}.json = { runId, totalTurns, sessions: [{sessionId, globalStart, globalEnd}] }
+// Schema of record: mod/civretro/CLAUDE.md (working copy in
+// mod/civretro/ui/recorder.js's header). Below: only driver-side notes.
 //
 // civretro:index and civretro:session are single, non-namespaced keys: they
 // describe only the most-recently-active session in the DB. Older sessions

@@ -2,10 +2,8 @@ import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { CDP } from "./cdp.js";
 import { exitToShell } from "./exitflow.js";
+import { MANIFEST_DIR } from "./paths.js";
 import { readLSJson } from "./sqlite.js";
-
-const MANIFEST_DIR =
-  "/mnt/c/Users/Bernie Conrad/AppData/Local/Firaxis Games/Sid Meier's Civilization VII/ModUserData/civretro";
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -430,7 +428,7 @@ async function pollUntilDone(cdp: CDP, runId: string, targetTurns: number, timeo
       // in-harness localStorage counter loses state across age reloads.
       if (targetTurns > 0 && lastRecordedTurn >= targetTurns) {
         log(`turn target reached (${lastRecordedTurn}/${targetTurns}) — stopping autoplay`);
-        await tryEval(cdp, `try { Autoplay.setActive(false); } catch(e) {}`);
+        await tryEval(cdp, `try { Autoplay.setActive(false); } catch(e) {}`, undefined);
         await sleep(1500); // let AutoplayEnded fire and harness write game_over
         const go = readGameOver(runId);
         const finalTurns = go?.globalTurn ?? lastRecordedTurn;
@@ -527,7 +525,7 @@ async function main() {
   // Belt-and-suspenders: call notifyUIReady from the driver side so the Begin
   // Game screen is dismissed even if the harness's whenReady callback already
   // ran before the driver had a chance to activate Autoplay.
-  await tryEval(cdp, `try { UI.notifyUIReady(); } catch(e) {}`);
+  await tryEval(cdp, `try { UI.notifyUIReady(); } catch(e) {}`, undefined);
 
   log("running game...");
   const result = await pollUntilDone(cdp, runId, args.turns, args.timeoutMs);
@@ -560,7 +558,7 @@ async function main() {
   } else {
     log(
       "ERROR: game did NOT return to main menu — autoplay may still be running; " +
-        "run `npm run exit` or check the game",
+        "run `pnpm run exit` or check the game",
     );
   }
 
@@ -574,6 +572,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e);
+  console.error(e instanceof Error ? (e.stack ?? e.message) : e);
   process.exit(1);
 });

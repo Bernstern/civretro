@@ -1,6 +1,6 @@
 // doctor.ts — pre-flight health checks for the CivRetro harness.
 // Run before a drive session to catch a broken environment early:
-//   npm run doctor
+//   pnpm run doctor
 // Exit code is non-zero if any check fails, so it doubles as a CI/gate.
 
 import { createHash } from "crypto";
@@ -92,7 +92,7 @@ function checkDatabase(): Check[] {
       name: "sqlite integrity",
       status: "fail",
       detail: integrity.detail,
-      hint: "Close Civ 7, then `npm run wipe -- --force`, or delete LocalStorage.sqlite and let the game recreate it.",
+      hint: "Close Civ 7, then `pnpm run wipe -- --force`, or delete LocalStorage.sqlite and let the game recreate it.",
     });
   } else {
     const sizeWarn = info.sizeBytes > 50 * MB;
@@ -100,7 +100,7 @@ function checkDatabase(): Check[] {
       name: "sqlite integrity",
       status: sizeWarn ? "warn" : "ok",
       detail: sizeWarn ? `ok, but large (${fmtMB(info.sizeBytes)})` : `ok (${fmtMB(info.sizeBytes)})`,
-      hint: sizeWarn ? "Consider `npm run wipe -- --force` to shed stale turn data." : undefined,
+      hint: sizeWarn ? "Consider `pnpm run wipe -- --force` to shed stale turn data." : undefined,
     });
   }
 
@@ -111,7 +111,7 @@ function checkDatabase(): Check[] {
       name: "civretro data",
       status: bloat ? "warn" : "ok",
       detail: `${stats.count} keys, ${stats.sessions} session(s), ${fmtMB(stats.totalBytes)}`,
-      hint: bloat ? "`npm run wipe -- --force` clears recorded turn data." : undefined,
+      hint: bloat ? "`pnpm run wipe -- --force` clears recorded turn data." : undefined,
     });
   }
   return out;
@@ -356,7 +356,7 @@ async function main() {
 // Only run when invoked directly, so the pure helpers can be imported in tests.
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => {
-    console.error(e);
+    console.error(e instanceof Error ? (e.stack ?? e.message) : e);
     process.exit(1);
   });
 }

@@ -1,6 +1,5 @@
 import WebSocket from "ws";
-
-const CDP_URI = "ws://172.17.0.1:9444/devtools/page/0";
+import { CDP_URI } from "./paths.js";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -58,10 +57,6 @@ export class CDP {
   async close(): Promise<void> {
     this.ws?.close();
     this.ws = null;
-  }
-
-  get connected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN;
   }
 
   async eval<T = unknown>(js: string, timeoutMs = 10_000): Promise<T> {

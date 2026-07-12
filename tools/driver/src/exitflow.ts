@@ -1,10 +1,7 @@
 // exitflow.ts — verified exit back to the Civ 7 main menu.
 //
-// `engine.call("exitToMainMenu")` can fail (or lie) silently after an age
-// transition: the new JS context is still initializing, the eval throws or
-// times out, and a bare `catch {}` around it used to swallow that failure
-// entirely — the driver would declare victory while Autoplay kept running
-// and the game kept recording turns.
+// A fire-and-forget exit call cannot be trusted — verify via UI.isInShell
+// polling.
 //
 // exitToShell() instead treats the exit as unverified until UI.isInShell()
 // actually reports true, and retries the whole exit call a bounded number of

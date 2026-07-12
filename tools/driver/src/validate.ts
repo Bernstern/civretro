@@ -1,5 +1,5 @@
 // validate.ts — post-run data-integrity checker for the CivRetro recorder.
-//   npm run validate [-- --session <id>] [-- --json]
+//   pnpm run validate [-- --session <id>] [-- --json]
 // Reads the game's LocalStorage.sqlite READ-ONLY (via sqlite.ts) plus the
 // driver's manifest files, assembles the pure ValidationInput/StitchInput
 // shapes defined in invariants.ts/stitch.ts, and prints doctor-style output.

@@ -58,7 +58,7 @@ export function integrityCheck(): { ok: boolean; detail: string } {
     if (messages.length === 1 && messages[0] === "ok") return { ok: true, detail: "ok" };
     return { ok: false, detail: messages.slice(0, 3).join("; ") };
   } catch (e) {
-    return { ok: false, detail: (e as Error).message };
+    return { ok: false, detail: e instanceof Error ? e.message : String(e) };
   } finally {
     handle?.close();
   }
